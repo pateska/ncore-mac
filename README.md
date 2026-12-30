@@ -102,3 +102,7 @@ A gépeden marad:
 **IMDb:** Information courtesy of IMDb (https://www.imdb.com). Used with permission. Az [IMDb nyilvános adatfájljai](https://data.imdb.com/non-commercial-datasets/) csak személyes, nem kereskedelmi célra használhatók, ez az app használatára is vonatkozik.
 
 **SwiftSoup:** a HTML feldolgozásához használt [külső csomag](https://github.com/scinfu/SwiftSoup).
+
+## Licenc
+
+A forráskód [MIT licenc](LICENSE) alatt használható. Ez nem vonatkozik az nCore-ról, a TMDB-ről és az IMDb-ről származó adatokra és képekre, azokra a saját feltételeik érvényesek.
