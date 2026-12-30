@@ -1,0 +1,104 @@
+# nCore Mac
+
+Natív macOS alkalmazás az [ncore.pro](https://ncore.pro) torrentjeinek böngészéséhez. A kiválasztott torrentet egy kattintással átadja a qBittorrentnek.
+
+> **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
+
+![Lista jelvényekkel és egy lenyitott torrenttel](docs/lista.png)
+
+A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
+
+## Mit tud?
+
+**Böngészés és keresés**
+- Lista vagy borítórács, külön állítható nagyítással.
+- Keresés az nCore-on: megadható, hogy miben keressen, és hogyan legyenek rendezve a találatok.
+- A release név helyett a magyar cím látszik, ha van. A nyelv, a felbontás, a HDR, a hang és a forrás kis jelvényként jelenik meg.
+- A nem kívánt kategóriák elrejthetők, a képeik külön kikapcsolhatók.
+
+**Részletek**
+- A torrent alatt nyílnak le, vagy külön oszlopban látszanak.
+- Leírás, adatok, képek, NFO és az adott film további kiadásai.
+- Az IMDb-pontszám a listában is látszik.
+
+**Filmek** (saját TMDB-kulccsal)
+- **Népszerű most:** a TMDB népszerű filmjei, kereséssel az nCore-on.
+- **Hamarosan:** a várható digitális és lemezes megjelenések. Ha nincs magyar dátum, az amerikai látszik, „US” jelzéssel.
+- Hiányzó borítók pótlása, magyar filmleírás, hasonló filmek és előzetes. Az előzetes a böngészőben nyílik meg.
+
+**Kedvencek**
+- Torrentek és filmek is menthetők.
+- A mentett filmeket az app nagyjából 6 óránként megkeresi az nCore-on, és értesít, ha valamelyik felkerült. Csak addig figyel, amíg fut.
+
+| Borítórács | Hamarosan |
+| --- | --- |
+| ![Borítórács sötét módban](docs/racs.png) | ![Hamarosan megjelenő filmek](docs/hamarosan.png) |
+
+| Kedvencek | Beállítások |
+| --- | --- |
+| ![Kedvencek: mentett filmek és torrentek](docs/kedvencek.png) | ![Beállítások](docs/beallitasok.png) |
+
+## Mi kell hozzá?
+
+- macOS 14 vagy újabb
+- Swift fordító, például az Xcode Command Line Tools része. Swift 6.4.4-gyel próbáltam ki.
+- Saját nCore-fiók
+- Nem kötelező: [qBittorrent](https://www.qbittorrent.org). Nélküle az app a Finderben mutatja meg a letöltött torrent fájlt.
+- Nem kötelező: ingyenes [TMDB API-kulcs](https://www.themoviedb.org/settings/api) a filmes funkciókhoz.
+
+## Telepítés
+
+Kész, letölthető változat nincs, az appot a saját gépeden kell lefordítani:
+
+```bash
+git clone https://github.com/pateska/ncore-mac.git
+cd ncore-mac
+./scripts/build-app.sh
+open dist/nCore.app
+```
+
+A kész alkalmazás a `dist/nCore.app`, ezt áthúzhatod az Alkalmazások mappába. Az app csak helyi (ad hoc) aláírást kap: nincs fejlesztői tanúsítvánnyal aláírva, és az Apple sem hitelesítette. Ezért ne másold át más gépére, ott is a forrásból fordítsd le.
+
+A tesztek futtatása:
+
+```bash
+swift test
+```
+
+## Bejelentkezés
+
+A bejelentkezés az nCore saját oldalán történik, az appon belül megnyíló ablakban. Az app nem olvassa ki és nem tárolja a jelszavadat. Az oldaltól kapott munkamenet-sütiket használja, ezeket a macOS szokásos sütitárolói őrzik. Kijelentkezéskor az app törli az nCore sütijeit.
+
+## Milyen adat hová kerül?
+
+Az app nem használ saját szervert, és nem gyűjt használati statisztikát. Ezekkel a kiszolgálókkal beszél:
+
+| Hová | Mit kap |
+| --- | --- |
+| ncore.pro | A böngészéshez, kereséshez és letöltéshez szükséges kéréseket, a te munkameneteddel. Ide tartozik a mentett filmek rendszeres keresése is. |
+| TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. Az XXX kategória címeit nem. |
+| IMDb | Semmit rólad vagy a keresésedről: az app naponta legfeljebb egyszer letölti a nyilvános pontszámfájlt, és abból helyben keres. |
+| Képtárhelyek | A torrentek borítóit és képeit az a külső kiszolgáló adja, ahová a feltöltő tette őket. Az nCore sütijeit nem kapják meg. |
+
+Mint minden letöltésnél, ezek a kiszolgálók látják az IP-címedet. Egyes külső képek csak titkosítatlan (http) címen érhetők el. Az ncore.pro, a TMDB és az IMDb felé az app csak https-t használ.
+
+A gépeden marad:
+- a TMDB-kulcs a macOS kulcskarikájában,
+- a kedvencek és az IMDb-pontszámok itt: `~/Library/Application Support/nCore`,
+- a képek és a TMDB válaszai itt: `~/Library/Caches/local.ncore.mac`,
+- a letöltött torrent fájlok az ideiglenes mappában. **Ezeket ne add tovább,** mert a fiókodhoz kötött azonosítót tartalmazhatnak.
+
+## Korlátok
+
+- Az nCore-nak nincs nyilvános felülete külső alkalmazásokhoz, ezért az app az oldal HTML-jét olvassa. Ha az oldal szerkezete megváltozik, egyes részek elromolhatnak.
+- A felület csak magyarul érhető el.
+- A „Hamarosan” dátumai a TMDB-ről származnak. Hiányosak vagy pontatlanok lehetnek, és magyar dátum kevés filmhez van.
+- Személyes használatra készült, támogatás és garancia nélkül.
+
+## Források
+
+**TMDB:** This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+**IMDb:** Information courtesy of IMDb (https://www.imdb.com). Used with permission. Az [IMDb nyilvános adatfájljai](https://data.imdb.com/non-commercial-datasets/) csak személyes, nem kereskedelmi célra használhatók, ez az app használatára is vonatkozik.
+
+**SwiftSoup:** a HTML feldolgozásához használt [külső csomag](https://github.com/scinfu/SwiftSoup).

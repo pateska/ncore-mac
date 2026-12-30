@@ -1,0 +1,24 @@
+# Fordítás
+.build/
+dist/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Helyi munkafájlok
+felretett*/
+*.patch
+*.diff
+*.orig
+*.log
+*.ips
+
+# Személyes adatok: az app ezeket a repón kívül tárolja, ide se kerüljenek
+kedvencek*.json
+tmdb*.json
+imdb-pontszamok.bin
+*.torrent
+.env*
