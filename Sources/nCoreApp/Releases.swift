@@ -242,6 +242,17 @@ struct ReleasePage: Identifiable {
         case .upcoming(let u): "film:\(u.id)"
         }
     }
+    /// A TMDB filmje, aminek leírása és előzetese is lehet.
+    var film: TMDB.Film? {
+        switch source {
+        case .tile: nil
+        case .film(let f): f
+        case .upcoming(let u): u.film
+        }
+    }
+    /// Csak közelgő filmnél van; ott a keresés is gombra vár.
+    var release: TMDB.Release? { if case .upcoming(let u) = source { u.release } else { nil } }
+    var searchesOnOpen: Bool { release == nil }
 }
 
 /// Egy film vagy évad összes kiadása. A megnyitása indítja a keresést, egy közelgő filmnél viszont csak a gomb.
@@ -272,11 +283,13 @@ struct ReleaseSheet: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if case .upcoming(let u) = page.source {
-                        UpcomingInfo(upcoming: u, searched: model.releases[page.releasesID] != nil) { model.loadFilm(u.film, id: page.releasesID) }
+                    if let film = page.film {
+                        FilmInfo(film: film, release: page.release,
+                                 search: page.searchesOnOpen || model.releases[page.releasesID] != nil ? nil : { model.loadFilm(film, id: page.releasesID) })
                             .padding(.top, 20)
+                        if page.searchesOnOpen || model.releases[page.releasesID] != nil { Divider() }
                     }
-                    if !isUpcoming || model.releases[page.releasesID] != nil {
+                    if page.searchesOnOpen || model.releases[page.releasesID] != nil {
                         ReleaseList(id: page.releasesID, searches: searches, known: known, showsDetails: true, emptyText: emptyText)
                     }
                 }
@@ -286,15 +299,14 @@ struct ReleaseSheet: View {
         .frame(width: 860, height: 640)
         .modifier(NoticeOverlay())
         .onAppear {
-            switch page.source {
-            case .tile: if model.releases[page.releasesID] == nil { model.loadReleases(page.releasesID, searches) }
-            case .film(let film): model.loadFilm(film, id: page.releasesID)
-            case .upcoming: break
+            guard page.searchesOnOpen else { return }
+            if let film = page.film {
+                model.loadFilm(film, id: page.releasesID)
+            } else if model.releases[page.releasesID] == nil {
+                model.loadReleases(page.releasesID, searches)
             }
         }
     }
-
-    private var isUpcoming: Bool { if case .upcoming = page.source { true } else { false } }
 
     @ViewBuilder private func filmHeading(_ film: TMDB.Film) -> some View {
         FilmCover(film: film, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))

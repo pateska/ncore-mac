@@ -471,11 +471,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Egy közelgő film leírása és előzetese a saját lapjához.
-    func filmDetails(_ film: TMDB.Film) async throws -> (overview: String?, trailer: URL?) {
-        let details = try await Services.tmdb.details(of: film)
-        return (details.overview, try? await Services.tmdb.trailer(of: film))
-    }
+    /// Egy film leírása a saját lapjához. Az előzetes ugyanabból a tárolt válaszból jön, ha abban van.
+    func filmOverview(_ film: TMDB.Film) async throws -> String? { try await Services.tmdb.details(of: film).overview }
+    func filmTrailer(_ film: TMDB.Film) async -> URL? { try? await Services.tmdb.trailer(of: film) }
 
     func loadSimilar(_ imdbID: String) {
         guard hasTMDBKey, similar[imdbID]?.loading != true else { return }

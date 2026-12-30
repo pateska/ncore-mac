@@ -195,7 +195,10 @@ struct GeneralSettings: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("A TMDB az IMDb-azonosítót kapja meg, ennek hiányában borítóhoz a címet és az évet. A kulcs a macOS kulcskarikájában marad.")
-                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    HStack(spacing: 8) {
+                        TMDBLogo()
+                        Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    }
                     Text("Information courtesy of IMDb (https://www.imdb.com). Used with permission.")
                 }
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
@@ -230,5 +233,19 @@ struct GeneralSettings: View {
         guard !keyError else { return }
         key = ""
         Task { await model.useTMDBKey(value) }
+    }
+}
+
+/// A TMDB hivatalos, változtatás nélküli logója; a felhasználási feltételeik kérik. Csak a kész appban van meg.
+struct TMDBLogo: View {
+    static let image = Bundle.main.url(forResource: "tmdb-logo", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+
+    var body: some View {
+        if let image = Self.image {
+            Link(destination: URL(string: "https://www.themoviedb.org")!) {
+                Image(nsImage: image).renderingMode(.original).resizable().scaledToFit().frame(height: 12)
+            }
+            .help("themoviedb.org").accessibilityLabel("TMDB")
+        }
     }
 }

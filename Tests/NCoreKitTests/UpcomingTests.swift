@@ -198,6 +198,37 @@ final class UpcomingTests: XCTestCase {
         XCTAssertEqual(again, ["9"], "néhány óráig minden a tárból jön, újraindítás után is")
     }
 
+    /// A Népszerű most, a hasonló és a mentett filmek lapja ugyanazt a tárolt választ használja, mint a Hamarosan.
+    func testFilmPageDetailsAreShared() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = Log()
+        let client = TMDBClient(file: dir.appendingPathComponent("tmdb.json")) { r in
+            let u = r.url!
+            await log.start(u)
+            if u.path.hasSuffix("popular") { return (Data(#"{"total_pages":1,"results":[{"id":1,"title":"A"},{"id":2,"title":"B"}]}"#.utf8), 200) }
+            if u.path.hasSuffix("tv/7") {
+                return (Data(#"{"id":7,"name":"S","overview":"","original_language":"en","videos":{"results":[{"iso_639_1":"en","key":"aaaaaaaaaaa","site":"YouTube","type":"Trailer"}]},"translations":{"translations":[{"iso_639_1":"en","data":{"overview":"English"}}]}}"#.utf8), 200)
+            }
+            return (Data(#"{"id":1,"title":"A","overview":"Leírás","original_language":"en","videos":{"results":[{"iso_639_1":"en","key":"aaaaaaaaaaa","site":"YouTube","type":"Trailer"}]}}"#.utf8), 200)
+        }
+        await client.setKey("k")
+        let film = try await client.popular(page: 1).films[0]
+        var paths = await log.urls.map(\.path)
+        XCTAssertEqual(paths, ["/3/movie/popular"], "a rácshoz nem kér előre leírást")
+        let text = try await client.details(of: film).overview, trailer = try await client.trailer(of: film)
+        XCTAssertEqual(text, "Leírás")
+        XCTAssertNotNil(trailer)
+        _ = try await client.details(of: film)
+        paths = await log.urls.map(\.path)
+        XCTAssertEqual(paths, ["/3/movie/popular", "/3/movie/1"], "a leírás, az előzetes és az újranyitás egyetlen kérés")
+        // Sorozatnál is van leírás, magyar híján angolul.
+        let series = TMDB.Film(number: 7, series: true, title: "S", originalTitle: "", year: nil)
+        let english = try await client.details(of: series).overview, second = try await client.trailer(of: series)
+        XCTAssertEqual(english, "English")
+        XCTAssertNotNil(second)
+    }
+
     func testTrailerSharesTheLookup() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }

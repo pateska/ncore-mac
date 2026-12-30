@@ -105,4 +105,4 @@ A gépeden marad:
 
 ## Licenc
 
-A forráskód [MIT licenc](LICENSE) alatt használható. Ez nem vonatkozik az nCore-ról, a TMDB-ről és az IMDb-ről származó adatokra és képekre, azokra a saját feltételeik érvényesek.
+A forráskód [MIT licenc](LICENSE) alatt használható. Ez nem vonatkozik az nCore-ról, a TMDB-ről és az IMDb-ről származó adatokra és képekre, azokra a saját feltételeik érvényesek. A TMDB logója a TMDB védjegye, arra sem terjed ki.

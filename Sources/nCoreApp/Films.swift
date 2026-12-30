@@ -220,13 +220,14 @@ private struct FilmListView<Tiles: View>: View {
     }
 }
 
-/// Egy közelgő film dátuma, leírása és gombjai; az nCore-on csak gombnyomásra keres.
-struct UpcomingInfo: View {
+/// Egy film leírása és gombjai a saját lapján, közelgő filmnél a dátumával. Az nCore-kereséstől függetlenül töltődik.
+struct FilmInfo: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.rowScale) private var scale
-    let upcoming: Upcoming
-    let searched: Bool
-    let search: () -> Void
+    let film: TMDB.Film
+    var release: TMDB.Release?
+    /// A keresőgomb művelete; nil, ha a keresés magától indul, vagy már elindult.
+    var search: (() -> Void)?
     @State private var overview: String?
     @State private var trailer: URL?
     @State private var status = Status.loading
@@ -235,12 +236,16 @@ struct UpcomingInfo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Text(upcoming.release.kind == .digital ? "Digitális megjelenés:" : "Megjelenés lemezen:").foregroundStyle(.secondary)
-                Text(upcoming.release.day.long).bold()
-                if upcoming.release.isAmerican { AmericanMark() }
+            if let release {
+                HStack(spacing: 8) {
+                    Text(release.kind == .digital ? "Digitális megjelenés:" : "Megjelenés lemezen:").foregroundStyle(.secondary)
+                    Text(release.day.long).bold()
+                    if release.isAmerican { AmericanMark() }
+                }
             }
             switch status {
+            // Mentett film kulcs nélkül is megnyitható.
+            case _ where !model.hasTMDBKey: Text("A leíráshoz TMDB-kulcs kell, a Beállításokban adhatod meg.").foregroundStyle(.secondary)
             case .loading: ProgressView().controlSize(.small)
             case .failed(let text): HStack { Text(text).foregroundStyle(.red); Button("Újra") { attempt += 1 } }
             case .loaded:
@@ -249,22 +254,30 @@ struct UpcomingInfo: View {
                         Text(overview).textSelection(.enabled)
                         Text("Leírás: TMDB").font(.system(size: 10 * scale)).foregroundStyle(.secondary)
                     } else {
-                        Text("Ehhez a filmhez még nincs leírás.").foregroundStyle(.secondary)
+                        Text("\(film.series ? "Ehhez a sorozathoz" : "Ehhez a filmhez") még nincs leírás.").foregroundStyle(.secondary)
                     }
                 }
             }
-            FlowLayout(spacing: 8) {
-                if let trailer { TrailerButton(url: trailer) }
-                if !searched { Button(action: search) { Label("Keresés az nCore-on", systemImage: "magnifyingglass") } }
+            if trailer != nil || search != nil {
+                FlowLayout(spacing: 8) {
+                    if let trailer { TrailerButton(url: trailer) }
+                    if let search { Button(action: search) { Label("Keresés az nCore-on", systemImage: "magnifyingglass") } }
+                }
             }
         }
         .font(.system(size: 13 * scale)).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14)
-        .task(id: attempt) {
+        .task(id: [attempt, model.hasTMDBKey ? 1 : 0]) {
+            guard model.hasTMDBKey else { trailer = nil; return }
             status = .loading
             do {
-                (overview, trailer) = try await model.filmDetails(upcoming.film)
+                overview = try await model.filmOverview(film)
                 status = .loaded
-            } catch { if !Task.isCancelled { status = .failed(error.localizedDescription) } }
+            } catch {
+                if !Task.isCancelled { status = .failed(error.localizedDescription) }
+                return
+            }
+            // Külön kérés is lehet, ezért a leírás nem vár rá.
+            trailer = await model.filmTrailer(film)
         }
     }
 }
