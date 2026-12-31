@@ -28,7 +28,7 @@ public enum Parser {
         if !boxes.isEmpty && torrents.isEmpty { throw NCoreError.unexpectedPage }
         let rss = try doc.select("link[href*=rss.php?key=]").first()?.attr("href")
         let key = rss?.components(separatedBy: "key=").last?.components(separatedBy: "&").first
-        return SearchPage(torrents: torrents, hasMore: try !doc.select("#nPa").isEmpty(), key: key)
+        return SearchPage(torrents: torrents, hasMore: try !doc.select("#nPa").isEmpty(), key: key, account: account(doc))
     }
 
     private static func row(_ box: Element) throws -> Torrent? {
@@ -98,6 +98,8 @@ public enum Parser {
         for a in try doc.select(".inforbar_txt a[href*=/tt]").array() where d.imdbID == nil {
             d.imdbID = imdbID(in: try a.attr("href"))
         }
+        d.type = try doc.select(".torrent_reszletek a[href*=tipus=]").array().compactMap { firstMatch("tipus=([a-z0-9_]+)", in: try $0.attr("href")) }
+            .first { t in Category.groups.contains { $0.types.contains(t) } }
         d.hasNFO = try !doc.select("[onclick*=getNfo]").isEmpty()
         return d
     }

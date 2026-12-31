@@ -11,6 +11,9 @@ enum SettingsKey {
     static let coverMode = "coverMode"
     static let tmdbOverview = "tmdbOverview"
     static let subtitleFolder = "subtitleFolder"
+    static let showRatio = "showRatio"
+    static let showHitRun = "showHitRun"
+    static let sidebarGroups = "sidebarGroups"
 }
 
 /// A lista (és vele minden részlet) és a borítórács külön nagyítása.
@@ -127,6 +130,8 @@ struct CategoryEditor: View {
 
 struct GeneralSettings: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(SettingsKey.showRatio) private var showRatio = true
+    @AppStorage(SettingsKey.showHitRun) private var showHitRun = true
     @AppStorage(SettingsKey.hungarianTitles) private var hungarianTitles = true
     @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
     @AppStorage(SettingsKey.textScale) private var textScale = 1.0
@@ -145,6 +150,14 @@ struct GeneralSettings: View {
                     Text("Részletek a torrent alatt")
                     Text("Kattintásra a torrent alatt nyílnak le, külön oszlop nélkül.")
                 }
+            }
+            Section("Fiókkártya") {
+                Toggle("Arány mutatása", isOn: $showRatio)
+                Toggle(isOn: $showHitRun) {
+                    Text("Hit'n'run mutatása")
+                    Text("Hány torrentet kell még seedelni. Kikapcsolva csak a lista megnyitásakor kéri le.")
+                }
+                .onChange(of: showHitRun) { if showHitRun, model.account.hitRuns == nil, model.account.state == .signedIn { model.account.load(hitRuns: true) } }
             }
             Section("Nagyítás") {
                 zoom("Lista", "A részletekre, a kiadásokra és az NFO-ra is érvényes.", $textScale, grid: false)

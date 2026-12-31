@@ -24,13 +24,19 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - Leírás, adatok, képek, NFO és az adott film további kiadásai.
 - Az IMDb-pontszám a listában is látszik.
 
+**Fiók**
+- Az oldalsáv tetején látszik a neved, a profilképed, az arányod, és hogy hány torrentet kell még seedelned.
+- Rákattintva megnyílik a seedelésre váró torrentek listája a hátralévő idővel.
+
 **Filmek** (saját TMDB-kulccsal)
 - **Népszerű most:** a TMDB népszerű filmjei, kereséssel az nCore-on.
 - **Hamarosan:** a várható digitális és lemezes megjelenések. Ha nincs magyar dátum, az amerikai látszik, „US” jelzéssel.
+- **Felfedezés:** filmek és sorozatok keresése ország, műfaj, év, pontszám, nyelv és hossz szerint, vagy cím alapján.
 - Hiányzó borítók pótlása, magyar filmleírás, hasonló filmek és előzetes. Az előzetes a böngészőben nyílik meg.
 
 **Feliratok** (saját SubDL-kulccsal)
 - Magyar és angol feliratok keresése filmekhez és sorozatokhoz a [SubDL](https://subdl.com)-en, gombnyomásra. A torrenthez jól illő feliratok jelölést kapnak.
+- **SubDL-kereső:** felirat keresése torrent nélkül, cím alapján, több nyelven.
 - Letöltéskor az app kibontja a feliratot, és a választott mappába menti. Meglévő fájlt nem ír felül.
 - Ha nincs magyar felirat, az angol gépi fordítása is kérhető. Ehhez fizetős SubDL-csomag kell (Plus vagy Pro).
 
@@ -86,9 +92,9 @@ Az app nem használ saját szervert, és nem gyűjt használati statisztikát. E
 
 | Hová | Mit kap |
 | --- | --- |
-| ncore.pro | A böngészéshez, kereséshez és letöltéshez szükséges kéréseket, a te munkameneteddel. Ide tartozik a mentett filmek rendszeres keresése is. |
-| TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. Az XXX kategória címeit nem. |
-| SubDL | Csak ha megadtál kulcsot, és rákattintasz a Feliratok gombra: a kulcsodat, a film vagy sorozat IMDb-azonosítóját, sorozatnál az évad és a rész számát. Letöltéskor és fordításkor a kiválasztott felirat azonosítóját is. |
+| ncore.pro | A böngészéshez, kereséshez és letöltéshez szükséges kéréseket, a te munkameneteddel. Ide tartozik a mentett filmek rendszeres keresése, valamint induláskor, belépéskor és frissítéskor a profilod és a hit'n'run oldalad lekérése is. |
+| TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. A Felfedezésben a beállított szűrőket vagy a beírt címet is. Az XXX kategória címeit nem. |
+| SubDL | Csak ha megadtál kulcsot, és rákattintasz a Feliratok gombra: a kulcsodat, a film vagy sorozat IMDb-azonosítóját, sorozatnál az évad és a rész számát. A SubDL-keresőben a beírt címet és a választott nyelveket is. Letöltéskor és fordításkor a kiválasztott felirat azonosítóját is. |
 | IMDb | Semmit rólad vagy a keresésedről: az app naponta legfeljebb egyszer letölti a nyilvános pontszámfájlt, és abból helyben keres. |
 | Képtárhelyek | A torrentek borítóit és képeit az a külső kiszolgáló adja, ahová a feltöltő tette őket. Az nCore sütijeit nem kapják meg. |
 

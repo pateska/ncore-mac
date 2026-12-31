@@ -31,6 +31,21 @@ public final class NCoreClient: Sendable {
         }
     }
 
+    private func page(_ name: String) async throws -> String { String(decoding: try await get(URL(string: "https://ncore.pro/\(name)")!), as: UTF8.self) }
+    public func profile() async throws -> Account { Parser.profile(try await page("profile.php")) }
+    public func hitRuns() async throws -> HitRunPage { try Parser.hitRuns(try await page("hitnrun.php")) }
+
+    /// A fejléc, a profil és a hit'n'run oldal váza, személyes adat nélkül.
+    public func structure(names: [String]) async throws -> String {
+        var out: [String] = []
+        for name in ["torrents.php", "profile.php", "hitnrun.php"] {
+            let text: String
+            do { text = try PageStructure.outline(try await page(name), names: names) } catch NCoreError.notLoggedIn { throw NCoreError.notLoggedIn } catch { text = "(nem tölthető be)" }
+            out.append("=== \(name) ===\n\(text)")
+        }
+        return out.joined(separator: "\n\n") + "\n"
+    }
+
     /// Ugyanaz a kérés, amit az oldal „NFO: Mutat” gombja küld.
     public func nfo(id: String) async throws -> String {
         try Parser.nfo(try await get(URL(string: "https://ncore.pro/ajax.php?action=nfo&id=\(id)&details=1")!))

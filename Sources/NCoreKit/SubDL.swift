@@ -23,12 +23,37 @@ public enum SubDLError: LocalizedError, Equatable {
 /// Egy letölthető felirat: egyetlen fájl, vagy több fájlt tartalmazó csomag.
 public struct Subtitle: Identifiable, Hashable, Sendable {
     public enum Language: String, Codable, CaseIterable, Sendable {
-        case hungarian = "hu", english = "en"
+        case hungarian = "hu", english = "en", german = "de", french = "fr", spanish = "es", italian = "it", polish = "pl", romanian = "ro", slovak = "sk", croatian = "hr"
+        /// A torrentek részletei ezeket keresik.
+        public static let standard: [Language] = [.hungarian, .english]
+        public var label: String {
+            switch self {
+            case .hungarian: "Magyar"
+            case .english: "Angol"
+            case .german: "Német"
+            case .french: "Francia"
+            case .spanish: "Spanyol"
+            case .italian: "Olasz"
+            case .polish: "Lengyel"
+            case .romanian: "Román"
+            case .slovak: "Szlovák"
+            case .croatian: "Horvát"
+            }
+        }
+        /// A kétnyelvű felirat is magyar.
+        var codes: String { self == .hungarian ? "HU,HU_EN" : rawValue.uppercased() }
         init?(_ raw: String) {
             switch raw.lowercased() {
-            // A kétnyelvű felirat is magyar.
             case "hu", "hun", "hungarian", "hu_en", "hungarian/english", "hungarian_english": self = .hungarian
             case "en", "eng", "english": self = .english
+            case "de", "ger", "deu", "german": self = .german
+            case "fr", "fre", "fra", "french": self = .french
+            case "es", "spa", "spanish": self = .spanish
+            case "it", "ita", "italian": self = .italian
+            case "pl", "pol", "polish": self = .polish
+            case "ro", "rum", "ron", "romanian": self = .romanian
+            case "sk", "slo", "slk", "slovak": self = .slovak
+            case "hr", "hrv", "croatian": self = .croatian
             default: return nil
             }
         }
@@ -59,8 +84,11 @@ public struct Subtitle: Identifiable, Hashable, Sendable {
 
 /// Mit keressen egy torrenthez.
 public struct SubtitleQuery: Equatable, Sendable {
-    public let imdbID: String
+    /// A SubDL-nek küldött azonosító: IMDb-azonosító, ennek hiányában a SubDL sajátja.
+    let title: (name: String, value: String)
+    /// A torrent neve; üres, ha torrent nélkül keres, ilyenkor nincs mihez hasonlítani.
     public let release: String
+    public let languages: [Subtitle.Language]
     let series: Bool
     let seasons: ClosedRange<Int>?
     let episodes: ClosedRange<Int>?
@@ -68,11 +96,26 @@ public struct SubtitleQuery: Equatable, Sendable {
     /// Csak filmhez és sorozathoz, IMDb-azonosítóval.
     public init?(_ t: Torrent, imdbID: String?) {
         guard t.isVideo, let imdbID, imdbID.range(of: "\\Att[0-9]+\\z", options: .regularExpression) != nil else { return nil }
-        self.imdbID = imdbID
+        title = ("imdb_id", imdbID)
+        languages = Subtitle.Language.standard
         release = t.title
         series = t.isSeries
         seasons = series ? ReleaseInfo.seasons(in: t.title) : nil
         episodes = series ? ReleaseInfo.episodes(in: t.title) : nil
+    }
+
+    /// Torrent nélkül, egy kiválasztott címhez.
+    public init(_ t: SubtitleTitle, season: Int?, episode: Int?, languages: [Subtitle.Language]) {
+        title = t.imdbID.map { ("imdb_id", $0) } ?? ("sd_id", t.id)
+        release = ""
+        self.languages = languages
+        series = t.series
+        seasons = t.series ? season.map { $0...$0 } : nil
+        episodes = t.series && season != nil ? episode.map { $0...$0 } : nil
+    }
+
+    public static func == (a: SubtitleQuery, b: SubtitleQuery) -> Bool {
+        a.title == b.title && a.release == b.release && a.languages == b.languages && a.series == b.series && a.seasons == b.seasons && a.episodes == b.episodes
     }
 
     /// Nyelvenként ezeket próbálja sorban, amíg nincs találat.
@@ -81,6 +124,8 @@ public struct SubtitleQuery: Equatable, Sendable {
         let season = seasons.count == 1 ? [("season", String(seasons.lowerBound))] : []
         let packs = season + [("full_season", "1")]
         if let e = episodes { return [season + [("episode", String(e.lowerBound))], packs] }
+        // Torrent nélkül az évad minden felirata érdekes, nem csak a csomagok.
+        if release.isEmpty { return [season, packs] }
         return season.isEmpty ? [packs] : [packs, season]
     }
 
@@ -98,6 +143,17 @@ public struct SubtitleQuery: Equatable, Sendable {
         if s.fullSeason, !files.isEmpty { return nil }
         return files.count == 1 && !s.fullSeason ? files[0] : s
     }
+}
+
+/// Egy film vagy sorozat a SubDL címkeresőjéből.
+public struct SubtitleTitle: Identifiable, Hashable, Sendable {
+    public let id: String
+    public var imdbID: String?
+    public var name: String
+    public var originalName: String?
+    public var year: Int?
+    public var series: Bool
+    public var count: Int?
 }
 
 /// A fordítási jogosultság és keret; nil, amit a válaszból nem lehet biztosan kiolvasni.
@@ -154,8 +210,15 @@ public enum SubDL {
 
     static func search(_ q: SubtitleQuery, _ language: Subtitle.Language, _ extra: [(String, String)], key: String) -> URLRequest {
         var c = URLComponents(url: api.appendingPathComponent("subtitles/search"), resolvingAgainstBaseURL: false)!
-        c.queryItems = ([("imdb_id", q.imdbID), ("type", q.series ? "tv" : "movie"), ("languages", language == .hungarian ? "HU,HU_EN" : "EN"),
+        c.queryItems = ([q.title, ("type", q.series ? "tv" : "movie"), ("languages", language.codes),
                          ("subs_per_page", "30"), ("releases", "1"), ("unpack", "1")] + extra).map { URLQueryItem(name: $0.0, value: $0.1) }
+        return request(c.url!, key: key)
+    }
+
+    static func titles(_ text: String, series: Bool?, key: String) -> URLRequest {
+        var c = URLComponents(url: api.appendingPathComponent("movies/search"), resolvingAgainstBaseURL: false)!
+        c.queryItems = ([("q", text), ("limit", "30")] + (series.map { [("type", $0 ? "tv" : "movie")] } ?? [])).map { URLQueryItem(name: $0.0, value: $0.1) }
+        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return request(c.url!, key: key)
     }
 
@@ -223,6 +286,19 @@ public enum SubDL {
         }
     }
 
+    static func parseTitles(_ data: Data) throws -> [SubtitleTitle] {
+        guard let root = object(data), let rows = root["results"] as? [JSON] else { throw SubDLError.failed }
+        var seen = Set<String>()
+        return rows.compactMap { r in
+            guard let id = identifier(r["sd_id"]) ?? identifier(r["imdb_id"]), let name = text(r["name"]) ?? text(r["original_name"]), seen.insert(id).inserted else { return nil }
+            let imdb = text(r["imdb_id"]).flatMap { $0.range(of: "\\Att[0-9]+\\z", options: .regularExpression) == nil ? nil : $0 }
+            let original = text(r["original_name"])
+            // Ismeretlen típusnál nem tudni, évad kell-e hozzá; a film a gyakoribb.
+            return SubtitleTitle(id: id, imdbID: imdb, name: name, originalName: original == name ? nil : original, year: number(r["year"]),
+                                 series: ["tv", "series", "show"].contains(text(r["type"])?.lowercased() ?? ""), count: number(r["subtitles_count"]))
+        }
+    }
+
     static func parseSearch(_ data: Data, _ q: SubtitleQuery, _ language: Subtitle.Language) throws -> [Subtitle] {
         guard let root = object(data) else { throw SubDLError.failed }
         guard let rows = root["subtitles"] as? [JSON] else {
@@ -260,7 +336,7 @@ public enum SubDL {
             }
             guard let picked = q.pick(s, files: files), seen.insert(picked.id).inserted else { return nil }
             s = picked
-            s.score = SubtitleMatch.score(release: q.release, candidates: [s.name] + s.releases)
+            if !q.release.isEmpty { s.score = SubtitleMatch.score(release: q.release, candidates: [s.name] + s.releases) }
             return s
         }
     }
@@ -296,7 +372,7 @@ public actor SubDLClient {
     public func search(_ q: SubtitleQuery) async throws -> [Subtitle] {
         var out: [Subtitle] = []
         // Nyelvenként külön kérdez, hogy a sok angol ne szorítsa ki a magyart a legfeljebb 30 találatból.
-        for language in Subtitle.Language.allCases {
+        for language in q.languages {
             for extra in q.attempts {
                 var found: [Subtitle] = []
                 do { found = try SubDL.parseSearch(try await send { SubDL.search(q, language, extra, key: $0) }, q, language) } catch SubDLError.missing {}
@@ -306,6 +382,10 @@ public actor SubDLClient {
             }
         }
         return out
+    }
+
+    public func titles(_ text: String, series: Bool?) async throws -> [SubtitleTitle] {
+        do { return try SubDL.parseTitles(try await send { SubDL.titles(text, series: series, key: $0) }) } catch SubDLError.missing { return [] }
     }
 
     public func download(_ s: Subtitle) async throws -> Data {

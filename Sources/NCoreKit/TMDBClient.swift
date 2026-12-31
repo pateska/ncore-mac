@@ -155,6 +155,18 @@ public actor TMDBClient {
         } catch TMDBError.missing { return nil }
     }
 
+    /// A Felfedezés egy oldala. Sokféle szűrő és begépelt cím lehet, ezért ezek nem kerülnek a lemezre.
+    public func discover(_ r: DiscoverRequest, page: Int, today: Day) async throws -> TMDB.FilmPage {
+        guard let key else { throw TMDBError.noKey }
+        guard !rejected else { throw TMDBError.badKey }
+        let data = try await send(TMDB.discover(r, page: page, today: today, key: key))
+        do { return try TMDB.parseFilms(data, series: r.series) } catch { throw TMDBError.failed }
+    }
+
+    public func genres(series: Bool) async throws -> [Genre] {
+        try TMDB.parseGenres(try await response("genres|\(series ? "tv" : "movie")", hours: 24 * 7) { TMDB.genres(series: series, key: $0) })
+    }
+
     public func imdbID(of film: TMDB.Film) async throws -> String? {
         try TMDB.parseIMDbID(try await response("ids|\(film.id)", hours: 24) { TMDB.externalIDs(film, key: $0) })
     }

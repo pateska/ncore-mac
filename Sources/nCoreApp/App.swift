@@ -16,7 +16,7 @@ struct NCoreApp: App {
     }
 
     /// Amit éppen látni: a rácsból megnyitott lap már a lista nagyítását követi.
-    private var zoomsGrid: Bool { (gridMode || model.showsFilms) && model.openPage == nil }
+    private var zoomsGrid: Bool { ((gridMode && !model.showsPage) || model.showsFilms) && model.openPage == nil }
     private var zoom: Double {
         get { zoomsGrid ? gridScale : textScale }
         nonmutating set { if zoomsGrid { gridScale = newValue } else { textScale = newValue } }
@@ -42,6 +42,7 @@ struct NCoreApp: App {
                 Button("Keresés") { model.searchFocus += 1 }.keyboardShortcut("f")
                     .disabled(model.openPage != nil || model.needsLogin)
             }
+            CommandGroup(replacing: .help) { HelpCommands(model: model) }
             CommandGroup(replacing: .appTermination) {
                 Button("Kijelentkezés") { Task { await model.logout() } }
                 Divider()
@@ -49,6 +50,22 @@ struct NCoreApp: App {
             }
         }
         Settings { SettingsView().environmentObject(model) }
+    }
+}
+
+/// A mentés csak hibakereséshez kell, ezért az Option billentyűvel jelenik meg.
+private struct HelpCommands: View {
+    let model: AppModel
+
+    var body: some View {
+        let home = Link("nCore Mac a GitHubon", destination: URL(string: "https://github.com/pateska/ncore-mac")!)
+        let save = Button("Oldalszerkezet mentése…") { Task { await model.saveStructure() } }
+        if #available(macOS 15, *) {
+            home.modifierKeyAlternate(.option) { save }
+        } else {
+            home
+            save
+        }
     }
 }
 
@@ -74,7 +91,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Mit mutat a főablak; a torrentlista a többi alatt is megmarad.
-    enum Section { case torrents, favourites, popular, upcoming }
+    enum Section { case torrents, favourites, popular, upcoming, discover, subtitles, account }
 
     struct Similar {
         var films: [TMDB.Film] = []
@@ -82,7 +99,7 @@ final class AppModel: ObservableObject {
         var error: String?
     }
 
-    static let favouritesID = "kedvencek", popularID = "nepszeru", upcomingID = "hamarosan"
+    static let favouritesID = "kedvencek", popularID = "nepszeru", upcomingID = "hamarosan", discoverID = "felfedezes", subtitlesID = "subdl", accountID = "fiok"
 
     /// Az elindított keresés; a keresőmező félkész tartalma nincs benne.
     @Published var query = Query()
@@ -170,6 +187,11 @@ final class AppModel: ObservableObject {
     private let client = NCoreClient.shared
     /// Külön figyelhető, hogy egy fordítás állapota ne rajzolja újra az egész ablakot.
     let subtitles = SubtitleCenter()
+    let account = AccountCenter()
+    let discover = DiscoverCenter()
+    private(set) lazy var finder = SubtitleFinder(center: subtitles)
+    /// Belépés után és induláskor egyszer kell lekérni a fiók adatait.
+    private var accountPending = true
 
     init() {
         query.types = applied.searchTypes(for: category)
@@ -205,6 +227,7 @@ final class AppModel: ObservableObject {
     /// Sikeres bejelentkezés után.
     func signedIn() {
         needsLogin = false
+        accountPending = true
         watcher.reset()
         reload()
         wakeWatcher()
@@ -215,11 +238,22 @@ final class AppModel: ObservableObject {
     /// A kedvencek között csak a részleteket kéri újra, a háttérben lévő keresést nem.
     func refresh() {
         switch section {
-        case .torrents: reload()
+        case .torrents:
+            accountPending = true
+            reload()
         case .favourites: clearDetails()
         case .popular: loadPopular(fresh: true)
         case .upcoming: loadUpcoming(fresh: true)
+        case .discover: discover.refresh()
+        case .subtitles: finder.submit()
+        case .account: account.load(hitRuns: true)
         }
+    }
+
+    private func loadAccount() {
+        guard accountPending else { return }
+        accountPending = false
+        account.load(hitRuns: section == .account || UserDefaults.standard.object(forKey: SettingsKey.showHitRun) as? Bool ?? true)
     }
 
     func select(_ id: String?) {
@@ -228,6 +262,9 @@ final class AppModel: ObservableObject {
         case Self.favouritesID: section = .favourites
         case Self.popularID: section = .popular
         case Self.upcomingID: section = .upcoming
+        case Self.discoverID: section = .discover
+        case Self.subtitlesID: section = .subtitles
+        case Self.accountID: section = .account
         case let id?:
             section = .torrents
             category = id
@@ -259,7 +296,9 @@ final class AppModel: ObservableObject {
     }
 
     /// A TMDB listái mindig rácsban látszanak.
-    var showsFilms: Bool { section == .popular || section == .upcoming }
+    var showsFilms: Bool { section == .popular || section == .upcoming || section == .discover }
+    /// Saját elrendezésű lapok, a lista–rács váltó nem vonatkozik rájuk.
+    var showsPage: Bool { section == .subtitles || section == .account }
 
     var allHidden: Bool { query.types.isEmpty }
 
@@ -275,7 +314,7 @@ final class AppModel: ObservableObject {
         error = nil
         loading = false
         // Ha minden kategória rejtett, nincs mit keresni.
-        if allHidden { openWaitingFilm() } else { load() }
+        if allHidden { loadAccount(); openWaitingFilm() } else { load() }
     }
 
     func loadMore(after t: Torrent) {
@@ -303,9 +342,13 @@ final class AppModel: ObservableObject {
                 key = result.key ?? key
                 page = next
                 needsLogin = false
+                if next == 1 {
+                    account.update(result.account)
+                    loadAccount()
+                }
             } catch {
                 guard !Task.isCancelled else { return }
-                if error as? NCoreError == .notLoggedIn { needsLogin = true } else { self.error = error.localizedDescription }
+                if error as? NCoreError == .notLoggedIn { needsLogin = true; account.signedOut() } else { self.error = error.localizedDescription }
             }
             loading = false
             openWaitingFilm()
@@ -400,6 +443,7 @@ final class AppModel: ObservableObject {
         popularLoading = false
         popularError = nil
         trailers = [:]
+        discover.reset()
         upcomingTask?.cancel()
         upcoming = UpcomingList(today: Day(Date()))
         upcomingLoading = false
@@ -701,6 +745,20 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Ha a fiókkártya üres marad: a lapok váza, amiből a szöveg, a szám és a hivatkozás is hiányzik.
+    func saveStructure() async {
+        notice = "Az oldalak vázának összeállítása…"
+        do {
+            let text = try await client.structure(names: [account.account.name].compactMap { $0 })
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "ncore-oldalszerkezet.txt"
+            panel.message = "Csak az oldal vázát tartalmazza, nevet, számot és kulcsot nem. Mielőtt elküldöd valakinek, nézd át."
+            guard panel.runModal() == .OK, let url = panel.url else { notice = nil; return }
+            try Data(text.utf8).write(to: url)
+            notice = "Mentve: \(url.lastPathComponent)"
+        } catch { notice = error.localizedDescription }
+    }
+
     func logout() async {
         await LoginSession.clear()
         task?.cancel()
@@ -711,6 +769,7 @@ final class AppModel: ObservableObject {
         key = nil
         loading = false
         hasMore = false
+        account.signedOut()
         needsLogin = true
     }
 }

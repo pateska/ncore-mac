@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var draft = SearchDraft()
     @State private var favouritesText = ""
     @State private var popularText = ""
+    @State private var hitRunText = ""
     /// Az eszköztár nem zsugorítja a mezőt, hanem elrejti, ezért az ablakhoz igazodik.
     @State private var searchWidth: CGFloat = 300
     @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
@@ -24,7 +25,7 @@ struct ContentView: View {
                     Label("Lista", systemImage: "list.bullet").tag(false)
                     Label("Borítórács", systemImage: "square.grid.2x2").tag(true)
                 }
-                .pickerStyle(.segmented).disabled(model.showsFilms)
+                .pickerStyle(.segmented).disabled(model.showsFilms || model.showsPage)
                 ZoomSlider(grid: showsGrid && model.openPage == nil)
                 Menu {
                     Picker("Rendezés", selection: $model.query.sort) {
@@ -59,7 +60,7 @@ struct ContentView: View {
         }
     }
 
-    private var showsGrid: Bool { gridMode || model.showsFilms }
+    private var showsGrid: Bool { (gridMode && !model.showsPage) || model.showsFilms }
 
     @ViewBuilder private var searchBox: some View {
         switch model.section {
@@ -81,16 +82,23 @@ struct ContentView: View {
                 draft.submit(to: &model.query)
                 model.sidebar = Category.all.id
             } clear: { popularText = "" }
+        case .discover: DiscoverSearchBox(center: model.discover, width: searchWidth, focus: model.searchFocus)
+        case .subtitles: SubtitleSearchBox(finder: model.finder, width: searchWidth, focus: model.searchFocus)
+        case .account:
+            SearchBox(text: $hitRunText, prompt: "Keresés a seedelésre várók között", width: searchWidth, focus: model.searchFocus) {} clear: { hitRunText = "" }
         }
     }
 
     @ViewBuilder private var splitView: some View {
         // A rács mellett nincs részletek oszlop, ott a csempe külön lapon nyílik.
-        if inlineDetails || showsGrid {
+        if inlineDetails || showsGrid || model.showsPage {
             NavigationSplitView { sidebar } detail: {
                 switch model.section {
                 case .popular: PopularView()
                 case .upcoming: UpcomingView()
+                case .discover: DiscoverView(center: model.discover)
+                case .subtitles: SubtitleFinderView(finder: model.finder, center: model.subtitles)
+                case .account: HitRunView(center: model.account, filter: hitRunText)
                 default: TorrentList(inline: true, grid: gridMode, filter: favouritesText)
                 }
             }
@@ -110,34 +118,7 @@ struct ContentView: View {
     }
 
     private var sidebar: some View {
-        // A gomb a lista alatt van, nem benne, ezért nem gördül el.
-        VStack(spacing: 0) {
-            List(selection: $model.sidebar) {
-                Section("Kategóriák") {
-                    Text(Category.all.name).tag(Category.all.id)
-                    ForEach(model.applied.visibleGroups, id: \.group.id) { item in
-                        DisclosureGroup {
-                            ForEach(item.children) { Text($0.name).tag($0.id) }
-                        } label: {
-                            Text(item.group.name).tag(item.group.id)
-                        }
-                    }
-                }
-                Section("Gyűjtemények") {
-                    Label("Kedvencek", systemImage: "star").tag(AppModel.favouritesID)
-                    Label("Népszerű most", systemImage: "flame").tag(AppModel.popularID)
-                    Label("Hamarosan", systemImage: "calendar").tag(AppModel.upcomingID)
-                }
-            }
-            .listStyle(.sidebar)
-            Divider()
-            SettingsLink {
-                Label("Beállítások", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .navigationSplitViewColumnWidth(min: 150, ideal: 180, max: 220)
+        Sidebar().navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 270)
     }
 }
 

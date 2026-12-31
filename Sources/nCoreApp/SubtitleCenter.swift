@@ -9,6 +9,8 @@ final class SubtitleCenter: ObservableObject {
         var items: [Subtitle] = []
         var loading = false
         var error: SubDLError?
+        /// Csak az számít hiányzó magyarnak, amit keresett is.
+        var languages = Subtitle.Language.standard
         var hasHungarian: Bool { items.contains { $0.language == .hungarian } }
     }
 
@@ -75,14 +77,21 @@ final class SubtitleCenter: ObservableObject {
     func search(_ q: SubtitleQuery, for id: Torrent.ID) {
         guard found[id]?.loading != true else { return }
         guard hasKey else { found[id] = Found(error: .noKey); return }
-        found[id] = Found(loading: true)
+        found[id] = Found(loading: true, languages: q.languages)
         searches[id] = Task {
-            var state = Found()
+            var state = Found(languages: q.languages)
             do { state.items = try await client.search(q) } catch { state.error = error as? SubDLError ?? .failed }
             guard !Task.isCancelled else { return }
             found[id] = state
-            if !state.hasHungarian, state.items.contains(where: \.isTranslatable) { refreshQuota() }
+            if !state.hasHungarian, q.languages.contains(.hungarian), state.items.contains(where: \.isTranslatable) { refreshQuota() }
         }
+    }
+
+    /// Új kereséshez: a régi, esetleg még futó keresés eredménye már nem kell.
+    func forget(_ id: Torrent.ID) {
+        searches[id]?.cancel()
+        searches[id] = nil
+        found[id] = nil
     }
 
     func download(_ s: Subtitle) {
@@ -106,11 +115,16 @@ final class SubtitleCenter: ObservableObject {
 
     /// Csak akkor jelenik meg a gomb, ha nincs magyar felirat, és nem biztos, hogy a csomagban nincs fordítás.
     func offersTranslation(_ id: Torrent.ID) -> Bool {
-        found[id]?.hasHungarian == false && !notEntitled && quota.eligible != false
+        found[id]?.hasHungarian == false && found[id]?.languages.contains(.hungarian) == true && !notEntitled && quota.eligible != false
+    }
+
+    /// Egyszerre egy fordítás fut; a megállt nem számít annak.
+    var isTranslating: Bool {
+        jobs.values.contains { if case .starting = $0 { true } else if case .running = $0 { true } else { false } }
     }
 
     func translate(_ s: Subtitle) {
-        guard s.isTranslatable, jobs[s.id]?.allowsStart ?? true else { return }
+        guard s.isTranslatable, !isTranslating, jobs[s.id]?.allowsStart ?? true else { return }
         // Még a kérés előtt, így a dupla kattintás sem indíthat kettőt.
         jobs[s.id] = .starting
         Task {

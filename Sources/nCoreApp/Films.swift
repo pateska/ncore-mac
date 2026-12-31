@@ -167,7 +167,7 @@ struct UpcomingView: View {
 }
 
 /// Egy TMDB-lista rácsa a közös hibákkal, kulcs híján magyarázattal.
-private struct FilmListView<Tiles: View>: View {
+struct FilmListView<Tiles: View>: View {
     @EnvironmentObject private var model: AppModel
     let subject: String
     let emptyText: String

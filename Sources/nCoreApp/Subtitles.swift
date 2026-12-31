@@ -19,11 +19,12 @@ struct SubtitleButton: View {
 struct SubtitleSection: View {
     @ObservedObject var center: SubtitleCenter
     @Environment(\.rowScale) private var scale
-    let torrent: Torrent
+    /// Melyik kereséshez tartozik: egy torrent azonosítója vagy a SubDL-keresőé.
+    let id: String
     let query: SubtitleQuery
 
     var body: some View {
-        if let state = center.found[torrent.id] {
+        if let state = center.found[id] {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Feliratok").font(.system(size: 13 * scale, weight: .semibold))
                 if state.loading {
@@ -32,16 +33,26 @@ struct SubtitleSection: View {
                     FlowLayout(spacing: 8) {
                         Text(error.localizedDescription).foregroundStyle(error == .noKey ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                         if error == .noKey || error == .badKey { SettingsLink { Text("Beállítások megnyitása") } }
-                        if error != .noKey { Button("Újra") { center.search(query, for: torrent.id) } }
+                        if error != .noKey { Button("Újra") { center.search(query, for: id) } }
                     }
                 } else if state.items.isEmpty {
-                    Text("Nincs hozzá magyar vagy angol felirat a SubDL-en.").foregroundStyle(.secondary)
+                    Text("Nincs hozzá \(names(state.languages)) felirat a SubDL-en.").foregroundStyle(.secondary)
                 } else {
-                    SubtitleGroup(center: center, torrent: torrent, title: "Magyar", items: state.items.filter { $0.language == .hungarian })
-                    SubtitleGroup(center: center, torrent: torrent, title: "Angol", items: state.items.filter { $0.language == .english })
+                    ForEach(state.languages, id: \.self) { l in
+                        let items = state.items.filter { $0.language == l }
+                        if !items.isEmpty || l == .hungarian { SubtitleGroup(center: center, id: id, language: l, items: items) }
+                    }
+                    if !state.languages.contains(.hungarian), state.items.contains(where: \.isTranslatable) {
+                        Text("Fordítás akkor kérhető, ha a magyar feliratok között is keresel.").font(.system(size: 11 * scale)).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
+    }
+
+    private func names(_ l: [Subtitle.Language]) -> String {
+        let n = l.map { $0.label.lowercased() }
+        return n.count < 2 ? n.first ?? "" : n.dropLast().joined(separator: ", ") + " vagy " + n.last!
     }
 }
 
@@ -49,24 +60,24 @@ struct SubtitleSection: View {
 private struct SubtitleGroup: View {
     @ObservedObject var center: SubtitleCenter
     @Environment(\.rowScale) private var scale
-    let torrent: Torrent
-    let title: String
+    let id: String
+    let language: Subtitle.Language
     let items: [Subtitle]
     @State private var showsAll = false
     private let limit = 5
 
     var body: some View {
-        let english = items.first?.language == .english
+        let english = language == .english
         VStack(alignment: .leading, spacing: 0) {
             if items.isEmpty {
                 Text("Magyar felirat nincs hozzá.").foregroundStyle(.secondary)
             } else {
                 FlowLayout(spacing: 8) {
-                    Text("\(title) (\(items.count))").foregroundStyle(.secondary)
+                    Text("\(language.label) (\(items.count))").foregroundStyle(.secondary)
                     if english, translates, let text = quotaText { Text(text).font(.system(size: 11 * scale)).foregroundStyle(.secondary) }
                 }
                 .padding(.bottom, 2)
-                if english, center.found[torrent.id]?.hasHungarian == false {
+                if english, center.found[id]?.hasHungarian == false {
                     if center.notEntitled {
                         note(SubDLError.notEntitled.localizedDescription)
                     } else if translates, !items.contains(where: \.isTranslatable) {
@@ -87,7 +98,7 @@ private struct SubtitleGroup: View {
 
     private func note(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).padding(.bottom, 4) }
 
-    private var translates: Bool { items.first?.language == .english && center.offersTranslation(torrent.id) }
+    private var translates: Bool { language == .english && center.offersTranslation(id) }
 
     private var quotaText: String? {
         guard let left = center.quota.remaining else { return nil }
@@ -144,8 +155,8 @@ private struct SubtitleRow: View {
         case .failed?, nil:
             if translates {
                 Button { center.translate(subtitle) } label: { Label("Fordítás magyarra", systemImage: "character.bubble") }
-                    .disabled(center.quota.remaining == 0)
-                    .help("Gépi fordítás a SubDL-en; egyet levon a havi keretből")
+                    .disabled(center.quota.remaining == 0 || center.isTranslating)
+                    .help(center.isTranslating ? "Egyszerre egy fordítás futhat; várd meg az előzőt" : "Gépi fordítás a SubDL-en; egyet levon a havi keretből")
             }
         }
     }

@@ -108,7 +108,7 @@ struct DetailBody: View {
                 if d.hasNFO { Button { showNFO = true } label: { Label("NFO", systemImage: "doc.plaintext") } }
             }
         }
-        if let q = subtitleQuery { SubtitleSection(center: model.subtitles, torrent: torrent, query: q) }
+        if let q = subtitleQuery { SubtitleSection(center: model.subtitles, id: torrent.id, query: q) }
         if let id = similarID, let similar = model.similar[id] {
             VStack(alignment: .leading, spacing: 8) {
                 Text(similarTitle).font(.system(size: 13 * scale, weight: .semibold))

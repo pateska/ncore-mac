@@ -48,6 +48,8 @@ public struct SearchPage: Sendable {
     public var torrents: [Torrent]
     public var hasMore: Bool
     public var key: String?
+    /// Ami az oldal fejlécéből a fiókról kiolvasható.
+    public var account = Account()
 }
 
 public struct InfoRow: Hashable, Sendable {
@@ -69,6 +71,8 @@ public struct TorrentDetails: Sendable {
     public var downloadURL: URL?
     public var imdbID: String?
     public var hasNFO = false
+    /// Csak akkor kell, ha a torrent nem a listából nyílt meg.
+    public var type: String?
 }
 
 public struct Category: Hashable, Identifiable, Sendable {
