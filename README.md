@@ -14,6 +14,7 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 
 **Böngészés és keresés**
 - Lista vagy borítórács, külön állítható nagyítással.
+- A borítórácsban egy film csak egyszer szerepel, a sorozatok pedig évadonként összevonva. Rákattintva megnyílik a lapja, ahol egymás alatt látszik az összes kiadása.
 - Keresés az nCore-on: megadható, hogy miben keressen, és hogyan legyenek rendezve a találatok.
 - A release név helyett a magyar cím látszik, ha van. A nyelv, a felbontás, a HDR, a hang és a forrás kis jelvényként jelenik meg.
 - A nem kívánt kategóriák elrejthetők, a képeik külön kikapcsolhatók.
