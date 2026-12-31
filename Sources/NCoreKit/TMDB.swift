@@ -111,6 +111,17 @@ public enum TMDB {
 
     static func externalIDs(_ film: Film, key: String) -> URLRequest { request("\(film.path)/external_ids", [], key: key) }
 
+    struct Season: Codable { var overview: String? }
+
+    static func season(_ film: Film, _ number: Int, key: String) -> URLRequest {
+        request("\(film.path)/season/\(number)", [("language", "hu-HU")], key: key)
+    }
+
+    static func parseSeason(_ data: Data) throws -> Season {
+        let text = try JSONDecoder().decode(Season.self, from: data).overview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return Season(overview: text.isEmpty ? nil : text)
+    }
+
     static func parseFilms(_ data: Data, series: Bool) throws -> FilmPage {
         let r = try JSONDecoder().decode(Results.self, from: data)
         return FilmPage(films: (r.results ?? []).compactMap { film($0, series: series) }, pages: r.total_pages ?? 1)

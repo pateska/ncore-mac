@@ -19,6 +19,8 @@ struct DetailBody: View {
     let torrent: Torrent
     let inline: Bool
     var offersReleases = true
+    /// Ami a lap tetején már látszik, azt itt nem ismétli meg.
+    var shown: TileInfo.Description?
     @State private var showNFO = false
 
     var body: some View {
@@ -75,13 +77,13 @@ struct DetailBody: View {
 
     @ViewBuilder private func loaded(_ d: TorrentDetails) -> some View {
         if !inline { rows(d.info) }
-        if tmdbOverview, torrent.isVideo, let id = model.imdbID(torrent), let text = model.overviews[id] {
+        if tmdbOverview, shown?.isTMDB != true, torrent.isVideo, let id = model.imdbID(torrent), let text = model.overviews[id] {
             VStack(alignment: .leading, spacing: 4) {
                 Text(text)
                 Text("Leírás: TMDB").font(.system(size: 10 * scale)).foregroundStyle(.secondary)
             }
         }
-        if !d.description.isEmpty { Text(d.description) }
+        if !d.description.isEmpty, shown?.text != d.description.trimmingCharacters(in: .whitespacesAndNewlines) { Text(d.description) }
         if !d.screenshots.isEmpty {
             ScrollView(.horizontal) {
                 HStack {

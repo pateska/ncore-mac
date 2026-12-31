@@ -47,6 +47,7 @@ struct ReleaseList: View {
     var known: [Torrent] = []
     var excluding: Torrent.ID?
     var showsDetails = false
+    var shown: TileInfo.Description?
     /// Ezt írja ki, ha egyetlen kiadás sincs.
     var emptyText = "Nincs másik kiadás."
     @State private var open: Set<Torrent.ID> = []
@@ -61,7 +62,7 @@ struct ReleaseList: View {
                     if open.remove(t.id) == nil { open.insert(t.id) }
                 }
                 if open.contains(t.id) {
-                    DetailBody(torrent: t, inline: true, offersReleases: false).padding(.leading, 22).padding(.bottom, 14)
+                    DetailBody(torrent: t, inline: true, offersReleases: false, shown: shown).padding(.leading, 22).padding(.bottom, 14)
                 }
                 Divider()
             }
@@ -261,6 +262,9 @@ struct ReleaseSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.rowScale) private var scale
     let page: ReleasePage
+    @AppStorage(SettingsKey.tmdbOverview) private var tmdbOverview = true
+    @State private var info = TileInfo()
+    @State private var attempt = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -272,6 +276,7 @@ struct ReleaseSheet: View {
                     }
                     heading(tile.first.readableTitle, tile.first.releaseYear, nil,
                             tile.torrents.lazy.compactMap { model.score($0) }.first.map { ScoreView(score: $0) })
+                    if let film = info.film { FilmStar(film: film).font(.system(size: 17 * min(scale, 1.5))) }
                 case .film(let film): filmHeading(film)
                 case .upcoming(let u): filmHeading(u.film)
                 }
@@ -289,8 +294,12 @@ struct ReleaseSheet: View {
                             .padding(.top, 20)
                         if page.searchesOnOpen || model.releases[page.releasesID] != nil { Divider() }
                     }
+                    if case .tile = page.source, !TileInfoView.isEmpty(info) {
+                        TileInfoView(info: info) { attempt += 1 }.padding(.top, 20).padding(.bottom, 14)
+                        Divider()
+                    }
                     if page.searchesOnOpen || model.releases[page.releasesID] != nil {
-                        ReleaseList(id: page.releasesID, searches: searches, known: known, showsDetails: true, emptyText: emptyText)
+                        ReleaseList(id: page.releasesID, searches: searches, known: known, showsDetails: true, shown: info.description, emptyText: emptyText)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -298,6 +307,11 @@ struct ReleaseSheet: View {
         }
         .frame(width: 860, height: 640)
         .modifier(NoticeOverlay())
+        .task(id: "\(attempt)|\(tmdbOverview)|\(model.tmdbRevision)") {
+            guard case .tile(let tile) = page.source else { return }
+            info = TileInfo()
+            await TileLookup(model, showsTMDBText: tmdbOverview).load(tile, imdbID: tile.torrents.lazy.compactMap { model.imdbID($0) }.first) { info = $0 }
+        }
         .onAppear {
             guard page.searchesOnOpen else { return }
             if let film = page.film {

@@ -340,6 +340,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Megvárja a részleteket; a már betöltött vagy épp töltődő oldalt nem kéri le újra.
+    func awaitDetails(_ id: Torrent.ID) async -> TorrentDetails? {
+        loadDetails(id)
+        await detailTasks[id]?.value
+        return details[id]
+    }
+
     func login() {
         openPage = nil
         needsLogin = true

@@ -76,7 +76,7 @@ public actor TMDBClient {
     }
 
     /// A borító és a leírás kérése már tudhatja, melyik film ez.
-    private func film(imdbID: String) async throws -> TMDB.Film? {
+    public func film(imdbID: String) async throws -> TMDB.Film? {
         if key != nil, let film = cache[imdbID].flatMap({ $0.expires > Date() ? $0.info.film : nil }) { return film }
         return try TMDB.parseFoundFilm(try await response("find|\(imdbID)", hours: 24 * 7) { TMDB.find(imdbID, hungarian: true, key: $0) })
     }
@@ -141,6 +141,18 @@ public actor TMDBClient {
             }
             return out
         }
+    }
+
+    /// Egy évad magyar leírása; nil, ha nincs, vagy a TMDB nem ismeri az évadot.
+    public func seasonOverview(of film: TMDB.Film, season: Int) async throws -> String? {
+        guard film.series else { return nil }
+        do {
+            let data = try await response("season|\(film.id)|\(season)", hours: 24) { TMDB.season(film, season, key: $0) } store: {
+                // A válaszban az összes rész benne van, ebből csak a leírás kell.
+                try JSONEncoder().encode(TMDB.parseSeason($0))
+            }
+            return try JSONDecoder().decode(TMDB.Season.self, from: data).overview
+        } catch TMDBError.missing { return nil }
     }
 
     public func imdbID(of film: TMDB.Film) async throws -> String? {
