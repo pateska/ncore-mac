@@ -2,7 +2,7 @@
 
 Natív macOS alkalmazás az [ncore.pro](https://ncore.pro) torrentjeinek böngészéséhez. A kiválasztott torrentet egy kattintással átadja a qBittorrentnek.
 
-Elsősorban filmes extrákkal van megbolondítva: borítók, magyar leírások, IMDb-pontszámok, előzetesek, várható megjelenések és feliratok. 😄 A többi kategória is böngészhető benne, csak kevesebb extrával.
+Elsősorban filmes extrákkal van megbolondítva: magyar leírások, előzetesek, hasonló filmek, várható megjelenések, feliratok és azok gépi fordítása. 😄 A többi kategória is böngészhető benne, csak kevesebb extrával.
 
 > **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel, a SubDL-lel vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
 
@@ -44,6 +44,8 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 | Kedvencek | Beállítások |
 | --- | --- |
 | ![Kedvencek: mentett filmek és torrentek](docs/kedvencek.png) | ![Beállítások](docs/beallitasok.png) |
+
+A változások listája: [CHANGELOG.md](CHANGELOG.md)
 
 ## Mi kell hozzá?
 
