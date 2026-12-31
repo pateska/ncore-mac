@@ -1,14 +1,23 @@
 #!/bin/bash
 # Lefordítja az appot, és dist/nCore.app néven összecsomagolja.
+# UNIVERSAL=1 mellett Apple- és Intel-processzorra is készül, a gép útvonalai nélkül, terjesztéshez.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release
+BUILD=(swift build -c release)
+if [ "${UNIVERSAL:-}" = 1 ]; then
+  BUILD+=(--arch arm64 --arch x86_64 -Xswiftc -file-prefix-map -Xswiftc "$PWD=." -Xcc "-ffile-prefix-map=$PWD=.")
+fi
+"${BUILD[@]}"
+BIN=$("${BUILD[@]}" --show-bin-path)
 APP=dist/nCore.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 [ -f Resources/AppIcon.icns ] || swift scripts/make-icon.swift Resources/AppIcon.icns
 cp Resources/AppIcon.icns Resources/tmdb-logo.svg "$APP/Contents/Resources/"
-cp .build/release/nCoreApp "$APP/Contents/MacOS/nCore"
+cp "$BIN/nCoreApp" "$APP/Contents/MacOS/nCore"
+[ "${UNIVERSAL:-}" != 1 ] || strip -S -x "$APP/Contents/MacOS/nCore"
+# A licencek szövegét a lefordított apphoz is mellékelni kell.
+{ printf 'nCore Mac\n\n'; cat LICENSE; printf '\n\nSwiftSoup\n\n'; cat .build/checkouts/SwiftSoup/LICENSE; } > "$APP/Contents/Resources/Licencek.txt"
 cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

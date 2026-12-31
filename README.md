@@ -57,15 +57,31 @@ A változások listája: [CHANGELOG.md](CHANGELOG.md)
 ## Mi kell hozzá?
 
 - macOS 14 vagy újabb
-- Swift fordító, például az Xcode Command Line Tools része. Swift 6.4.4-gyel próbáltam ki.
+- Apple- vagy Intel-processzoros Mac. Intel Macen nem volt kipróbálva.
 - Saját nCore-fiók
 - Nem kötelező: [qBittorrent](https://www.qbittorrent.org). Nélküle az app a Finderben mutatja meg a letöltött torrent fájlt.
 - Nem kötelező: ingyenes [TMDB API-kulcs](https://www.themoviedb.org/settings/api) a filmes funkciókhoz.
 - Nem kötelező: [SubDL API-kulcs](https://subdl.com/panel/api) a feliratokhoz. A kereséshez az ingyenes is elég.
 
-## Telepítés
+## Letöltés
 
-Kész, letölthető változat nincs, az appot a saját gépeden kell lefordítani:
+A kész app a [kiadások oldaláról](https://github.com/pateska/ncore-mac/releases/latest) tölthető le. Csomagold ki a zip fájlt, és húzd az `nCore.app` fájlt az Alkalmazások mappába.
+
+**Az első indítást a macOS letiltja.** Az app nincs Apple fejlesztői tanúsítvánnyal aláírva, és az Apple nem hitelesítette. Ezért a macOS nem tudja ellenőrizni, kitől származik. Csak akkor engedélyezd, ha megbízol a forrásában:
+
+1. Próbáld meg megnyitni az appot, és zárd be a figyelmeztetést.
+2. Nyisd meg a **Rendszerbeállítások > Adatvédelem és biztonság** részt, és görgess le a Biztonság szakaszhoz.
+3. Az nCore mellett kattints a **Megnyitás mindenképp** gombra, és erősítsd meg. Ehhez a Maced jelszava kell.
+
+Ezt csak egyszer kell megtenni, de egy új verzió letöltése után a macOS újra kérheti. A letöltött fájl SHA-256 ellenőrzőösszege a kiadás oldalán van, így ellenőrizheted:
+
+```bash
+shasum -a 256 ~/Downloads/nCore-*.zip
+```
+
+## Fordítás forrásból
+
+A letöltés helyett a saját gépeden is lefordíthatod. Ehhez Swift fordító kell, például az Xcode Command Line Tools része. Swift 6.4.4-gyel próbáltam ki.
 
 ```bash
 git clone https://github.com/pateska/ncore-mac.git
@@ -74,7 +90,7 @@ cd ncore-mac
 open dist/nCore.app
 ```
 
-A kész alkalmazás a `dist/nCore.app`, ezt áthúzhatod az Alkalmazások mappába. Az app csak helyi (ad hoc) aláírást kap: nincs fejlesztői tanúsítvánnyal aláírva, és az Apple sem hitelesítette. Ezért ne másold át más gépére, ott is a forrásból fordítsd le.
+A kész alkalmazás a `dist/nCore.app`, ezt áthúzhatod az Alkalmazások mappába. A saját gépeden fordított appot a macOS nem tiltja le.
 
 A tesztek futtatása:
 
