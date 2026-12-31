@@ -10,6 +10,7 @@ enum SettingsKey {
     static let watchFilms = "watchFilms"
     static let coverMode = "coverMode"
     static let tmdbOverview = "tmdbOverview"
+    static let subtitleFolder = "subtitleFolder"
 }
 
 /// A lista (és vele minden részlet) és a borítórács külön nagyítása.
@@ -70,6 +71,8 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Label("Általános", systemImage: "gearshape") }
+            TMDBSettings().tabItem { Label("TMDB", systemImage: "film") }
+            SubtitleSettings().tabItem { Label("Feliratok", systemImage: "captions.bubble") }
             CategoryEditor().tabItem { Label("Kategóriák", systemImage: "square.grid.3x3.square") }
         }
         // Bezáráskor nem vár a szerkesztés utáni szünetre.
@@ -128,12 +131,8 @@ struct GeneralSettings: View {
     @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
     @AppStorage(SettingsKey.textScale) private var textScale = 1.0
     @AppStorage(SettingsKey.gridScale) private var gridScale = 1.0
-    @AppStorage(SettingsKey.coverMode) private var coverMode = TMDB.CoverMode.missing
-    @AppStorage(SettingsKey.tmdbOverview) private var tmdbOverview = true
     @AppStorage(SettingsKey.watchFilms) private var watchFilms = true
     @ObservedObject private var notifier = Notifier.shared
-    @State private var key = ""
-    @State private var keyError = false
 
     var body: some View {
         Form {
@@ -169,45 +168,8 @@ struct GeneralSettings: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 Task { await notifier.refresh() }
             }
-            Section {
-                Picker("Borítók a TMDB-ről", selection: $coverMode) {
-                    ForEach(TMDB.CoverMode.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Toggle("Magyar filmleírás a TMDB-ről", isOn: $tmdbOverview)
-                if model.hasTMDBKey {
-                    LabeledContent("TMDB-kulcs") {
-                        HStack {
-                            Text("Megadva").foregroundStyle(.secondary)
-                            Button("Törlés") { save(nil) }
-                        }
-                    }
-                } else {
-                    HStack {
-                        SecureField("TMDB-kulcs", text: $key, prompt: Text("API-kulcs vagy olvasási token"))
-                            .onSubmit { save(key) }
-                        Button("Mentés") { save(key) }.disabled(trimmed(key).isEmpty)
-                    }
-                }
-                if keyError { Text("A kulcsot nem sikerült a kulcskarikába menteni.").foregroundStyle(.red) }
-                Link("Saját, ingyenes kulcs igénylése a TMDB-n", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
-            } header: {
-                Text("TMDB")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("A TMDB az IMDb-azonosítót kapja meg, ennek hiányában borítóhoz a címet és az évet. A kulcs a macOS kulcskarikájában marad.")
-                    HStack(spacing: 8) {
-                        TMDBLogo()
-                        Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                    }
-                    Text("Information courtesy of IMDb (https://www.imdb.com). Used with permission.")
-                }
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
-        .formStyle(.grouped)
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .settingsForm()
     }
 
     private func zoom(_ name: String, _ note: String, _ value: Binding<Double>, grid: Bool) -> some View {
@@ -223,16 +185,128 @@ struct GeneralSettings: View {
             Text(note)
         }
     }
+}
 
-    private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+private struct TMDBSettings: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage(SettingsKey.coverMode) private var coverMode = TMDB.CoverMode.missing
+    @AppStorage(SettingsKey.tmdbOverview) private var tmdbOverview = true
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Borítók a TMDB-ről", selection: $coverMode) {
+                    ForEach(TMDB.CoverMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Toggle("Magyar filmleírás a TMDB-ről", isOn: $tmdbOverview)
+            }
+            Section {
+                KeyField(item: .tmdb, prompt: "API-kulcs vagy olvasási token", isSet: model.hasTMDBKey) { await model.useTMDBKey($0) }
+                Link("Saját, ingyenes kulcs igénylése a TMDB-n", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("A TMDB az IMDb-azonosítót kapja meg, ennek hiányában borítóhoz a címet és az évet. A kulcs a macOS kulcskarikájában marad.")
+                    HStack(spacing: 8) {
+                        TMDBLogo()
+                        Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    }
+                    Text("Information courtesy of IMDb (https://www.imdb.com). Used with permission.")
+                }
+                .settingsNote()
+            }
+        }
+        .settingsForm()
+    }
+}
+
+private struct SubtitleSettings: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View { Content(center: model.subtitles) }
+
+    private struct Content: View {
+        @ObservedObject var center: SubtitleCenter
+        @AppStorage(SettingsKey.subtitleFolder) private var path: String?
+
+        var body: some View {
+            let folder = path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? SubtitleFolder.standard
+            Form {
+                Section {
+                    KeyField(item: .subdl, prompt: "API-kulcs", isSet: center.hasKey) { await center.useKey($0) }
+                    Text("A kereséshez ingyenes kulcs is elég. A gépi fordításhoz fizetős SubDL-csomag kell (Plus vagy Pro).").foregroundStyle(.secondary)
+                    Link("Saját kulcs igénylése a SubDL-en", destination: SubDL.keyPage)
+                } footer: {
+                    Text("A SubDL az IMDb-azonosítót kapja meg, sorozatnál az évad és a rész számát is. A kulcs a macOS kulcskarikájában marad.").settingsNote()
+                }
+                Section {
+                    LabeledContent("Feliratok mappája") {
+                        VStack(alignment: .trailing, spacing: 6) {
+                            Text(FileManager.default.displayName(atPath: folder.path)).lineLimit(1).truncationMode(.middle).help(folder.path)
+                            HStack {
+                                if path != nil { Button("Letöltések") { path = nil }.help("Vissza az alapbeállításra") }
+                                Button("Módosítás…", action: choose)
+                            }
+                        }
+                    }
+                    if !FileManager.default.fileExists(atPath: folder.path) { Text("Ez a mappa most nem érhető el.").foregroundStyle(.red) }
+                }
+            }
+            .settingsForm()
+        }
+
+        private func choose() {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.directoryURL = SubtitleFolder.current
+            panel.prompt = "Kiválasztás"
+            panel.message = "Ide kerülnek a letöltött feliratok."
+            if panel.runModal() == .OK, let url = panel.url { path = url.path }
+        }
+    }
+}
+
+/// Kulcs megadása vagy törlése; a mentett kulcs nem jelenik meg.
+private struct KeyField: View {
+    let item: Keychain
+    let prompt: String
+    let isSet: Bool
+    let use: (String?) async -> Void
+    @State private var key = ""
+    @State private var failed = false
+
+    var body: some View {
+        let name = "\(item.rawValue)-kulcs", trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isSet {
+            LabeledContent(name) {
+                HStack {
+                    Text("Megadva").foregroundStyle(.secondary)
+                    Button("Törlés") { save(nil) }
+                }
+            }
+        } else {
+            HStack {
+                SecureField(name, text: $key, prompt: Text(prompt)).onSubmit { save(trimmed) }
+                Button("Mentés") { save(trimmed) }.disabled(trimmed.isEmpty)
+            }
+        }
+        if failed { Text("A kulcsot nem sikerült a kulcskarikába menteni.").foregroundStyle(.red) }
+    }
 
     private func save(_ value: String?) {
-        let value = value.map(trimmed)
         guard value != "" else { return }
-        keyError = !Keychain.write(value)
-        guard !keyError else { return }
+        failed = !Keychain.write(value, to: item)
+        guard !failed else { return }
         key = ""
-        Task { await model.useTMDBKey(value) }
+        Task { await use(value) }
+    }
+}
+
+private extension View {
+    func settingsForm() -> some View { formStyle(.grouped).frame(width: 500).fixedSize(horizontal: false, vertical: true) }
+    func settingsNote() -> some View {
+        font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

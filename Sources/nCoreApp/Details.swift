@@ -93,7 +93,7 @@ struct DetailBody: View {
         }
         Divider()
         rows(d.stats)
-        if d.hasNFO || releaseSearch != nil || similarID != nil {
+        if d.hasNFO || releaseSearch != nil || similarID != nil || subtitleQuery != nil {
             FlowLayout(spacing: 8) {
                 if let url = similarID.flatMap({ model.trailers[$0] }) { TrailerButton(url: url) }
                 if let search = releaseSearch, model.releases[releasesID] == nil {
@@ -102,9 +102,11 @@ struct DetailBody: View {
                 if let id = similarID, model.similar[id] == nil {
                     Button { model.loadSimilar(id) } label: { Label(similarTitle, systemImage: "film.stack") }
                 }
+                if let q = subtitleQuery { SubtitleButton(center: model.subtitles, torrent: torrent, query: q) }
                 if d.hasNFO { Button { showNFO = true } label: { Label("NFO", systemImage: "doc.plaintext") } }
             }
         }
+        if let q = subtitleQuery { SubtitleSection(center: model.subtitles, torrent: torrent, query: q) }
         if let id = similarID, let similar = model.similar[id] {
             VStack(alignment: .leading, spacing: 8) {
                 Text(similarTitle).font(.system(size: 13 * scale, weight: .semibold))
@@ -123,6 +125,8 @@ struct DetailBody: View {
 
     /// Csak filmhez és sorozathoz, IMDb-azonosítóval és TMDB-kulccsal.
     private var similarID: String? { torrent.isVideo && model.hasTMDBKey ? model.imdbID(torrent) : nil }
+
+    private var subtitleQuery: SubtitleQuery? { SubtitleQuery(torrent, imdbID: model.imdbID(torrent)) }
 
     private var releasesID: String { "torrent:\(torrent.id)" }
 

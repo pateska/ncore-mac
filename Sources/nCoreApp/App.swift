@@ -168,8 +168,13 @@ final class AppModel: ObservableObject {
     private var releaseTasks: [String: Task<Void, Never>] = [:]
     private var started = false
     private let client = NCoreClient.shared
+    /// Külön figyelhető, hogy egy fordítás állapota ne rajzolja újra az egész ablakot.
+    let subtitles = SubtitleCenter()
 
-    init() { query.types = applied.searchTypes(for: category) }
+    init() {
+        query.types = applied.searchTypes(for: category)
+        subtitles.notify = { [weak self] in self?.notice = $0 }
+    }
 
     func start() async {
         // Az elrendezés váltásakor a nézet újra megjelenhet, ez ne indítson új keresést.
@@ -180,8 +185,11 @@ final class AppModel: ObservableObject {
         }
         Task {
             // A kulcskarika engedélyt kérhet, ezért nem a fő szálon olvassuk.
-            let k = await Task.detached { Keychain.read() }.value
+            let k = await Task.detached { Keychain.read(.tmdb) }.value
             await useTMDBKey(k)
+            let s = await Task.detached { Keychain.read(.subdl) }.value
+            // Közben a Beállításokban már megadhatták.
+            if !subtitles.hasKey { await subtitles.useKey(s) }
         }
         Task {
             while true {

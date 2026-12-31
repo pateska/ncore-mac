@@ -140,6 +140,25 @@ public enum ReleaseInfo {
         return min(a, b)...max(a, b)
     }
 
+    /// A rész vagy részek száma ("S01E03E04" → 3...4); teljes évadnál nil.
+    static func episodes(in name: String) -> ClosedRange<Int>? {
+        let tags = tagPart(of: name)
+        guard let r = find(episode, in: tags) else { return nil }
+        let numbers = tags[r].uppercased().split(separator: "E").dropFirst().compactMap { Int($0.prefix { $0.isNumber }) }
+        guard let a = numbers.min(), let b = numbers.max() else { return nil }
+        return a...b
+    }
+
+    /// A név végén álló csapat ("…x264-CSAPAT").
+    static func group(of name: String) -> String? {
+        let name = normalize(name).replacingOccurrences(of: "(?i)\\.(?:srt|ass|ssa|sub|idx|vtt|zip|mkv|mp4|avi)$", with: "", options: .regularExpression)
+        guard looksLikeRelease(name),
+              name.range(of: "(?i)(?:WEB-DL|WEB-Rip|DVD-Rip|Blu-Ray|DTS-HD|DTS-X|AC-3|-Remux|-HUN|-ENG|-S[0-9]{2}|-E[0-9]{1,3})$", options: .regularExpression) == nil,
+              let r = name.range(of: "-[A-Za-z0-9]+(?:\\[[^\\]]*\\])?$", options: .regularExpression) else { return nil }
+        let g = name[r].dropFirst().prefix { $0 != "[" }
+        return g.isEmpty ? nil : g.uppercased()
+    }
+
     // MARK: - Minták
 
     private static let year = "(?:19|20)[0-9]{2}"

@@ -28,6 +28,17 @@ enum Services {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
+    static let subdl = SubDLClient { request in
+        let (bytes, response) = try await anonymous.bytes(for: request, delegate: SubDLRedirects())
+        // Hibásan nagy válasz ne töltse meg a memóriát.
+        var data = Data()
+        for try await b in bytes {
+            data.append(b)
+            if data.count > SubtitleArchive.downloadLimit { throw SubtitleFileError.tooLarge }
+        }
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     static let ratingsFile = support.appendingPathComponent("imdb-pontszamok.bin")
 
     /// Naponta legfeljebb egyszer tölti le az IMDb nyilvános pontszámait. Hiba esetén a régi fájl marad.
@@ -45,23 +56,32 @@ enum Services {
     }
 }
 
-/// A TMDB-kulcs a macOS kulcskarikájában.
-enum Keychain {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "local.ncore.mac.tmdb", kSecAttrAccount: "api-key",
-    ]
+/// A kulcsok a macOS kulcskarikájában.
+enum Keychain: String {
+    case tmdb = "TMDB", subdl = "SubDL"
 
-    static func read() -> String? {
+    private var query: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.ncore.mac.\(rawValue.lowercased())", kSecAttrAccount: "api-key"]
+    }
+
+    static func read(_ item: Keychain) -> String? {
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &out) == errSecSuccess,
+        guard SecItemCopyMatching(item.query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &out) == errSecSuccess,
               let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    static func write(_ value: String?) -> Bool {
-        let removed = SecItemDelete(query as CFDictionary)
+    static func write(_ value: String?, to item: Keychain) -> Bool {
+        let removed = SecItemDelete(item.query as CFDictionary)
         guard let value else { return removed == errSecSuccess || removed == errSecItemNotFound }
-        let item = query.merging([kSecValueData: Data(value.utf8), kSecAttrLabel: "nCore – TMDB-kulcs"]) { $1 }
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+        let new = item.query.merging([kSecValueData: Data(value.utf8), kSecAttrLabel: "nCore – \(item.rawValue)-kulcs"]) { $1 }
+        return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
+    }
+}
+
+/// A kulcs fejlécben megy, ezért idegen címre átirányításkor le kell venni.
+private final class SubDLRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        SubDL.redirected(request)
     }
 }

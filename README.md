@@ -2,7 +2,7 @@
 
 Natív macOS alkalmazás az [ncore.pro](https://ncore.pro) torrentjeinek böngészéséhez. A kiválasztott torrentet egy kattintással átadja a qBittorrentnek.
 
-> **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
+> **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel, a SubDL-lel vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
 
 ![Lista jelvényekkel és egy lenyitott torrenttel](docs/lista.png)
 
@@ -26,6 +26,11 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - **Hamarosan:** a várható digitális és lemezes megjelenések. Ha nincs magyar dátum, az amerikai látszik, „US” jelzéssel.
 - Hiányzó borítók pótlása, magyar filmleírás, hasonló filmek és előzetes. Az előzetes a böngészőben nyílik meg.
 
+**Feliratok** (saját SubDL-kulccsal)
+- Magyar és angol feliratok keresése filmekhez és sorozatokhoz a [SubDL](https://subdl.com)-en, gombnyomásra. A torrenthez jól illő feliratok jelölést kapnak.
+- Letöltéskor az app kibontja a feliratot, és a választott mappába menti. Meglévő fájlt nem ír felül.
+- Ha nincs magyar felirat, az angol gépi fordítása is kérhető. Ehhez fizetős SubDL-csomag kell (Plus vagy Pro).
+
 **Kedvencek**
 - Torrentek és filmek is menthetők.
 - A mentett filmeket az app nagyjából 6 óránként megkeresi az nCore-on, és értesít, ha valamelyik felkerült. Csak addig figyel, amíg fut.
@@ -45,6 +50,7 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - Saját nCore-fiók
 - Nem kötelező: [qBittorrent](https://www.qbittorrent.org). Nélküle az app a Finderben mutatja meg a letöltött torrent fájlt.
 - Nem kötelező: ingyenes [TMDB API-kulcs](https://www.themoviedb.org/settings/api) a filmes funkciókhoz.
+- Nem kötelező: [SubDL API-kulcs](https://subdl.com/panel/api) a feliratokhoz. A kereséshez az ingyenes is elég.
 
 ## Telepítés
 
@@ -77,14 +83,15 @@ Az app nem használ saját szervert, és nem gyűjt használati statisztikát. E
 | --- | --- |
 | ncore.pro | A böngészéshez, kereséshez és letöltéshez szükséges kéréseket, a te munkameneteddel. Ide tartozik a mentett filmek rendszeres keresése is. |
 | TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. Az XXX kategória címeit nem. |
+| SubDL | Csak ha megadtál kulcsot, és rákattintasz a Feliratok gombra: a kulcsodat, a film vagy sorozat IMDb-azonosítóját, sorozatnál az évad és a rész számát. Letöltéskor és fordításkor a kiválasztott felirat azonosítóját is. |
 | IMDb | Semmit rólad vagy a keresésedről: az app naponta legfeljebb egyszer letölti a nyilvános pontszámfájlt, és abból helyben keres. |
 | Képtárhelyek | A torrentek borítóit és képeit az a külső kiszolgáló adja, ahová a feltöltő tette őket. Az nCore sütijeit nem kapják meg. |
 
-Mint minden letöltésnél, ezek a kiszolgálók látják az IP-címedet. Egyes külső képek csak titkosítatlan (http) címen érhetők el. Az ncore.pro, a TMDB és az IMDb felé az app csak https-t használ.
+Mint minden letöltésnél, ezek a kiszolgálók látják az IP-címedet. Egyes külső képek csak titkosítatlan (http) címen érhetők el. Az ncore.pro, a TMDB, a SubDL és az IMDb felé az app csak https-t használ.
 
 A gépeden marad:
-- a TMDB-kulcs a macOS kulcskarikájában,
-- a kedvencek és az IMDb-pontszámok itt: `~/Library/Application Support/nCore`,
+- a TMDB- és a SubDL-kulcs a macOS kulcskarikájában,
+- a kedvencek, az IMDb-pontszámok és a folyamatban lévő fordítások azonosítói itt: `~/Library/Application Support/nCore`,
 - a képek és a TMDB válaszai itt: `~/Library/Caches/local.ncore.mac`,
 - a letöltött torrent fájlok az ideiglenes mappában. **Ezeket ne add tovább,** mert a fiókodhoz kötött azonosítót tartalmazhatnak.
 
@@ -101,8 +108,10 @@ A gépeden marad:
 
 **IMDb:** Information courtesy of IMDb (https://www.imdb.com). Used with permission. Az [IMDb nyilvános adatfájljai](https://data.imdb.com/non-commercial-datasets/) csak személyes, nem kereskedelmi célra használhatók, ez az app használatára is vonatkozik.
 
+**SubDL:** a feliratok és a gépi fordítás a [SubDL](https://subdl.com) szolgáltatásából származnak.
+
 **SwiftSoup:** a HTML feldolgozásához használt [külső csomag](https://github.com/scinfu/SwiftSoup).
 
 ## Licenc
 
-A forráskód [MIT licenc](LICENSE) alatt használható. Ez nem vonatkozik az nCore-ról, a TMDB-ről és az IMDb-ről származó adatokra és képekre, azokra a saját feltételeik érvényesek. A TMDB logója a TMDB védjegye, arra sem terjed ki.
+A forráskód [MIT licenc](LICENSE) alatt használható. Ez nem vonatkozik az nCore-ról, a TMDB-ről, a SubDL-ről és az IMDb-ről származó adatokra és képekre, azokra a saját feltételeik érvényesek. A TMDB logója a TMDB védjegye, arra sem terjed ki.

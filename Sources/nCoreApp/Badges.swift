@@ -75,21 +75,31 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (view, frame) in zip(subviews, arrange(subviews, width: bounds.width).frames) {
             view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.midY),
-                       anchor: .leading, proposal: .unspecified)
+                       anchor: .leading, proposal: natural(view, bounds.width).proposal)
         }
     }
 
+    /// A sornál szélesebb elem (hosszú szöveg) a sor szélességét kapja, így tördelődik, és nem lóg ki.
+    private func natural(_ view: LayoutSubview, _ width: CGFloat) -> (size: CGSize, proposal: ProposedViewSize) {
+        let size = view.sizeThatFits(.unspecified)
+        guard size.width > width + 0.5 else { return (size, .unspecified) }
+        let narrow = ProposedViewSize(width: width, height: nil)
+        return (view.sizeThatFits(narrow), narrow)
+    }
+
     private func arrange(_ subviews: Subviews, width: CGFloat) -> (size: CGSize, frames: [CGRect]) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let rowHeight = sizes.map(\.height).max() ?? 0
-        var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, maxX: CGFloat = 0
-        for size in sizes {
+        let items = subviews.map { natural($0, width) }
+        let rowHeight = items.filter { $0.proposal == .unspecified }.map(\.size.height).max() ?? 0
+        var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, maxX: CGFloat = 0, current = rowHeight
+        for (size, proposal) in items {
             // A fél pontos ráhagyás a kerekítési hibák miatti felesleges tördelést előzi meg.
-            if x > 0, x + size.width > width + 0.5 { x = 0; y += rowHeight + lineSpacing }
-            frames.append(CGRect(x: x, y: y, width: size.width, height: rowHeight))
+            if x > 0, x + size.width > width + 0.5 { x = 0; y += current + lineSpacing; current = rowHeight }
+            // A tördelt elem egyedül van a sorában, ezért csak azt magasítja.
+            if proposal != .unspecified { current = max(current, size.height) }
+            frames.append(CGRect(x: x, y: y, width: size.width, height: current))
             maxX = max(maxX, x + size.width)
             x += size.width + spacing
         }
-        return (CGSize(width: maxX, height: frames.isEmpty ? 0 : y + rowHeight), frames)
+        return (CGSize(width: maxX, height: frames.isEmpty ? 0 : y + current), frames)
     }
 }
