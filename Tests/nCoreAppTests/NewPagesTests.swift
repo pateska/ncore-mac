@@ -90,15 +90,15 @@ final class NewPagesTests: XCTestCase {
         var page = HitRunPage()
         var h = HitRun(id: "1"); (h.remaining, h.ratio) = ("5ó", "0.2")
         page.torrents = [h]
-        let c = AccountCenter(profile: { Account(name: "Minta", ratio: "2,41") }, page: { page })
+        let c = AccountCenter(profile: { Account(name: "Minta") }, page: { page })
         c.load(hitRuns: false)
         try await until("profil") { !c.loading }
         XCTAssertNil(c.owing)
         c.load(hitRuns: true)
         try await until("lista") { !c.loading }
         XCTAssertEqual(c.owing, 1)
-        c.update(Account(ratio: "2,50"))
-        XCTAssertEqual(c.account, Account(name: "Minta", ratio: "2,50"))
+        c.update(Account())
+        XCTAssertEqual(c.account, Account(name: "Minta"), "név nélküli oldal nem töröl")
         c.update(Account(name: "Masik"))
         XCTAssertEqual(c.account, Account(name: "Masik"), "más fiók adata nem keveredik")
         XCTAssertNil(c.owing)

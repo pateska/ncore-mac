@@ -11,7 +11,6 @@ enum SettingsKey {
     static let coverMode = "coverMode"
     static let tmdbOverview = "tmdbOverview"
     static let subtitleFolder = "subtitleFolder"
-    static let showRatio = "showRatio"
     static let showHitRun = "showHitRun"
     static let sidebarGroups = "sidebarGroups"
 }
@@ -130,7 +129,6 @@ struct CategoryEditor: View {
 
 struct GeneralSettings: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage(SettingsKey.showRatio) private var showRatio = true
     @AppStorage(SettingsKey.showHitRun) private var showHitRun = true
     @AppStorage(SettingsKey.hungarianTitles) private var hungarianTitles = true
     @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
@@ -152,7 +150,6 @@ struct GeneralSettings: View {
                 }
             }
             Section("Fiókkártya") {
-                Toggle("Arány mutatása", isOn: $showRatio)
                 Toggle(isOn: $showHitRun) {
                     Text("Hit'n'run mutatása")
                     Text("Hány torrentet kell még seedelni. Kikapcsolva csak a lista megnyitásakor kéri le.")

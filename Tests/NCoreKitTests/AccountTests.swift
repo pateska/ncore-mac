@@ -43,11 +43,11 @@ final class AccountTests: XCTestCase {
     }
 
     func testAccountFromSeveralLayouts() {
-        XCTAssertEqual(Parser.account("<a href='profile.php'>Profil</a><a href='profile.php'>MintaJanos</a><b>Arány:</b> 2.41"), Account(name: "MintaJanos", ratio: "2,41"))
-        XCTAssertEqual(Parser.account("<a href='profile.php?id=5'>MintaJanos</a><div><span>Arány</span><span>0,987</span></div>"), Account(name: "MintaJanos", ratio: "0,987"))
-        XCTAssertEqual(Parser.account("<option>Arány szerint</option><li>Arány: <b>1.5</b></li>").ratio, "1,5")
+        XCTAssertEqual(Parser.account("<a href='profile.php'>Profil</a><a href='profile.php'>MintaJanos</a>"), Account(name: "MintaJanos"))
+        XCTAssertEqual(Parser.account("<a href='profile.php'>Mas</a><div id='infosav_adatok'><a href='profile.php'>MintaJanos</a> Pontok: 12 Fel: <span class='list_alert'>3</span> <a href='hitnrun.php'>Hit'n'run</a></div>").name, "MintaJanos", "a fejléc az első")
+        XCTAssertEqual(Parser.account("<a href='profile.php?id=5'>MintaJanos</a>"), Account(name: "MintaJanos"))
         XCTAssertEqual(Parser.account("<a href='profile.php?id=5'>Egyik</a><a href='profile.php?id=6'>Masik</a>").name, nil, "két név közül nem választ")
-        XCTAssertEqual(Parser.account("<div class='box_torrent'><a href='profile.php?id=9'>Feltolto</a> Arány: 9.9</div>"), Account())
+        XCTAssertEqual(Parser.account("<div class='box_torrent'><a href='profile.php?id=9'>Feltolto</a></div>"), Account())
         XCTAssertEqual(Parser.account(""), Account())
         let p = Parser.profile("<div>Felhasználónév:</div><div>MintaJanos</div><img src='/avatars/5.jpg'>")
         XCTAssertEqual(p, Account(name: "MintaJanos", picture: URL(string: "https://ncore.pro/avatars/5.jpg")))
@@ -73,7 +73,7 @@ final class AccountTests: XCTestCase {
             for secret in ["mintajanos", key, "a1b2", "987654", "4455667", "2.41", "241", "1.20", "kitalalt", "minta@", "example", "titkos", "budapest", "megjegyzes", "gib"] {
                 XCTAssertFalse(low.contains(secret), "\(secret) benne maradt:\n\(out)")
             }
-            for kept in ["#infobar", ".hnr_all", ".hnr_tup", "{felirat: arány}", "href={profile.php + azonosító}", "src={avatar}", "onclick={…}"] { XCTAssertTrue(out.contains(kept), "\(kept) hiányzik:\n\(out)") }
+            for kept in ["#infobar", ".hnr_all", ".hnr_tup", "href={profile.php + azonosító}", "src={avatar}", "onclick={…}"] { XCTAssertTrue(out.contains(kept), "\(kept) hiányzik:\n\(out)") }
         }
         // Ékezetes név ékezet nélkül is felismerhető.
         XCTAssertFalse(try PageStructure.outline("<div class='arvizturo'>Árvíztűrő</div>").contains("arvizturo"))

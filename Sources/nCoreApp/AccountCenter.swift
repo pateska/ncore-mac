@@ -107,7 +107,6 @@ struct AccountPicture: View {
 /// Az oldalsáv tetején, a macOS Beállításainak fióksorához hasonlóan.
 struct AccountCard: View {
     @ObservedObject var center: AccountCenter
-    @AppStorage(SettingsKey.showRatio) private var showRatio = true
     @AppStorage(SettingsKey.showHitRun) private var showHitRun = true
 
     var body: some View {
@@ -127,8 +126,7 @@ struct AccountCard: View {
 
     private var note: String? {
         if center.state == .signedOut { return "Nem vagy belépve" }
-        let parts = [showRatio ? center.account.ratio.map { "Arány: \($0)" } : nil, showHitRun ? center.owing.map { "H&R: \($0)" } : nil].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return showHitRun ? center.owing.map { "H&R: \($0)" } : nil
     }
 }
 
@@ -165,10 +163,7 @@ struct HitRunView: View {
     private var header: some View {
         HStack(spacing: 14) {
             AccountPicture(account: center.account, size: 56 * min(scale, 1.4))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(center.account.name ?? "nCore-fiók").font(.system(size: 17 * scale, weight: .bold)).lineLimit(1)
-                if let r = center.account.ratio { Text("Arány: \(r)").foregroundStyle(.secondary) }
-            }
+            Text(center.account.name ?? "nCore-fiók").font(.system(size: 17 * scale, weight: .bold)).lineLimit(1)
         }
     }
 

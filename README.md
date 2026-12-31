@@ -25,7 +25,7 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - Az IMDb-pontszám a listában is látszik.
 
 **Fiók**
-- Az oldalsáv tetején látszik a neved, a profilképed, az arányod, és hogy hány torrentet kell még seedelned.
+- Az oldalsáv tetején látszik a neved, a profilképed, és hogy hány torrentet kell még seedelned.
 - Rákattintva megnyílik a seedelésre váró torrentek listája a hátralévő idővel.
 
 **Filmek** (saját TMDB-kulccsal)

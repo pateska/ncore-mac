@@ -4,7 +4,7 @@ import SwiftSoup
 /// Egy oldal váza hibakereséshez: elemek, osztályok és azonosítók. Szöveg, hivatkozás, szám és attribútumérték nem marad benne.
 public enum PageStructure {
     /// Csak ezek az előre ismert, személytelen feliratok ismerhetők fel a vázban.
-    private static let labels = ["arány", "ratio", "név", "felhasználónév", "felhasználói név", "nick", "profil"] + Parser.hitRunLabels.map { $0.lowercased() }
+    private static let labels = ["név", "felhasználónév", "felhasználói név", "nick", "profil"] + Parser.hitRunLabels.map { $0.lowercased() }
     private static let pages = ["profile.php", "hitnrun.php", "torrents.php", "index.php", "login.php", "exit.php"]
     /// Az oldal saját osztálynevei, ezek akkor is maradhatnak, ha szóként is szerepelnek a szövegben.
     private static let known = ["hnr_", "box_", "torrent_", "profil_", "infobar", "inforbar", "infosav", "fobox_", "lista_", "menu_", "dt", "dd"]

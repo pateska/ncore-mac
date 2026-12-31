@@ -1,8 +1,13 @@
 # Változások
 
+## 0.9.1 – 2026. december 31.
+
+- A fiókkártyáról lekerült az arány, mert az nCore-on már nincs ilyen, csak hit'n'run. A torrentek saját aránya a hit'n'run listában megmaradt.
+- A fiók neve az oldal fejlécéből jön.
+
 ## 0.9 – 2026. december 31.
 
-- **Fiókkártya** az oldalsáv tetején: név, profilkép, arány, és hogy hány torrentet kell még seedelni. Rákattintva megnyílik a seedelésre váró torrentek listája. Az arány és a hit'n'run külön kikapcsolható.
+- **Fiókkártya** az oldalsáv tetején: név, profilkép, és hogy hány torrentet kell még seedelni. Rákattintva megnyílik a seedelésre váró torrentek listája. A hit'n'run szám kikapcsolható.
 - **Felfedezés:** filmek és sorozatok keresése a TMDB-n ország, műfaj, év, pontszám, nyelv és hossz szerint, vagy cím alapján. Az app megjegyzi a beállított szűrőket.
 - **SubDL-kereső:** felirat keresése torrent nélkül, cím alapján, tíz nyelven. A letöltés és a fordítás ugyanúgy működik, mint a torrentek részleteinél.
 - Az oldalsáv csoportokra oszlik, ezek összecsukhatók, és az app megjegyzi az állapotukat.

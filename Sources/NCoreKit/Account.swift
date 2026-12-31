@@ -4,13 +4,12 @@ import SwiftSoup
 /// A fiók adatai. Ami az oldalakról nem olvasható ki biztosan, az nil marad.
 public struct Account: Equatable, Sendable {
     public var name: String?
-    public var ratio: String?
     public var picture: URL?
-    public init(name: String? = nil, ratio: String? = nil, picture: URL? = nil) {
-        (self.name, self.ratio, self.picture) = (name, ratio, picture)
+    public init(name: String? = nil, picture: URL? = nil) {
+        (self.name, self.picture) = (name, picture)
     }
     public func filled(from other: Account) -> Account {
-        Account(name: name ?? other.name, ratio: ratio ?? other.ratio, picture: picture ?? other.picture)
+        Account(name: name ?? other.name, picture: picture ?? other.picture)
     }
 }
 
@@ -87,7 +86,7 @@ extension Parser {
             let rest = String(normal(own).dropFirst(normal(label).count))
             if rest.isEmpty {
                 if let t = (e.nextSibling() as? TextNode)?.text().trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { if fits(t) { return t }; continue }
-                // A gyerek elemben lévő érték: „Arány: <b>2,41</b>”.
+                // A gyerek elemben lévő érték: „Név: <b>Minta</b>”.
                 let inner = try e.children().text()
                 if !inner.isEmpty { if fits(inner) { return inner }; continue }
                 if let next = try e.nextElementSibling()?.text(), !next.isEmpty, fits(next) { return next }
@@ -116,7 +115,9 @@ extension Parser {
 
     static func account(_ doc: Document) -> Account {
         var a = Account()
-        if let links = try? doc.select("a[href*=profile.php]").array().filter({ try !insideRow($0) }) {
+        // Az oldal fejléce; a többi csak tartalék, ha ez megváltozna.
+        a.name = userName(try? doc.select("#infosav_adatok a[href*=profile.php]").first()?.text())
+        if a.name == nil, let links = try? doc.select("a[href*=profile.php]").array().filter({ try !insideRow($0) }) {
             // Az azonosító nélküli hivatkozás a saját profil; más felhasználóé mindig azonosítóval van.
             let own = links.filter { (try? $0.attr("href"))?.contains("id=") == false }
             for group in [own, links] where a.name == nil {
@@ -124,19 +125,7 @@ extension Parser {
                 if names.count == 1 { a.name = names.first }
             }
         }
-        a.ratio = ratio(in: doc)
         return a
-    }
-
-    private static func ratio(in doc: Document) -> String? {
-        for label in ["Arány", "Arányod", "Feltöltési arány", "Ratio"] {
-            // „Arány szerint” rendezés is lehet az oldalon, ezért csak szám jó.
-            func first(_ s: String) -> String { String(s.split(separator: " ").first ?? "") }
-            if let v = (try? value(doc, label, where: { number(first($0)) != nil || first($0) == "∞" })) ?? nil {
-                return first(v).replacingOccurrences(of: ".", with: ",")
-            }
-        }
-        return nil
     }
 
     public static func profile(_ html: String) -> Account {
