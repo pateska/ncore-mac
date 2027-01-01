@@ -152,6 +152,12 @@ final class WatchedTests: XCTestCase {
             default: ("", 500)
             }
         }
+        let played = Server { c in
+            c.queryItems!.contains { $0.value == "Series" } ? (#"{"Items":[],"TotalRecordCount":0}"#, 200)
+                : (#"{"Items":[{"Id":5},{"Id":"e","Type":"Episode","SeriesName":"A","UserData":{"Played":true}},{"Id":"f","Type":"Episode","SeriesName":"A","ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":true}}],"TotalRecordCount":3}"#, 200)
+        }
+        let h = try await played.client().history(user: "u")
+        XCTAssertEqual(h.events.count, 1); XCTAssertEqual(h.skipped, 2)
         let p = try await s.client().progress(user: "u")
         XCTAssertEqual(p.next.map(\.series.title), ["Távoli part"], "a sorozatlista hibája és egy rossz elem sem tünteti el")
         XCTAssertEqual(p.started, [])

@@ -166,11 +166,15 @@ public struct JellyfinClient: Sendable {
     }
 
     /// Minden megnézett film és rész. Csak akkor tér vissza, ha az összes oldal megjött.
-    public func watched(user: String) async throws -> [WatchEvent] {
+    public func watched(user: String) async throws -> [WatchEvent] { try await history(user: user).events }
+
+    /// A `skipped` azoknak a megnézett elemeknek a száma, amelyeket hiányos vagy hibás adat miatt nem lehetett felhasználni.
+    public func history(user: String) async throws -> (events: [WatchEvent], skipped: Int) {
         let base = [("userId", user), ("recursive", "true"), ("enableImages", "false")]
-        let played = try await pages("Items", base + [("isPlayed", "true"), ("includeItemTypes", "Movie,Episode"), ("fields", "ProviderIds,OriginalTitle"), ("enableUserData", "true"), ("sortBy", "DateCreated"), ("sortOrder", "Ascending")])
+        var bad = 0
+        let played = try await pages("Items", bad: &bad, base + [("isPlayed", "true"), ("includeItemTypes", "Movie,Episode"), ("fields", "ProviderIds,OriginalTitle"), ("enableUserData", "true"), ("sortBy", "DateCreated"), ("sortOrder", "Ascending")])
         let series = try await self.series(user)
-        return played.flatMap { i -> [WatchEvent] in
+        let found = played.map { i -> [WatchEvent] in
             guard i.UserData?.Played == true else { return [] }
             let date = i.UserData?.LastPlayedDate.flatMap(Self.date)
             if i.`Type` == "Movie" { return !i.ids.isKnown ? [] : [WatchEvent(ids: i.ids, date: date, item: i.Id)] }
@@ -179,6 +183,7 @@ public struct JellyfinClient: Sendable {
             let ids = i.SeriesId.flatMap { series[$0] } ?? MediaIDs(titles: [i.SeriesName ?? ""])
             return !ids.isKnownSeries ? [] : i.episodes.map { WatchEvent(ids: ids, episode: $0, date: date, item: i.Id) }
         }
+        return (found.flatMap { $0 }, bad + found.filter(\.isEmpty).count)
     }
 
     private func series(_ user: String) async throws -> [String: MediaIDs] {
@@ -225,9 +230,15 @@ public struct JellyfinClient: Sendable {
     }
 
     private func pages(_ path: String, _ params: [(String, String)]) async throws -> [Item] {
+        var bad = 0
+        return try await pages(path, bad: &bad, params)
+    }
+
+    private func pages(_ path: String, bad: inout Int, _ params: [(String, String)]) async throws -> [Item] {
         var out: [Item] = [], ids = Set<String>(), start = 0
         for _ in 0..<500 {
             let page: Page = try decode(try await send(path, params + [("startIndex", String(start)), ("limit", String(Self.pageSize))]))
+            bad += page.Items.count - page.items.count
             out += page.items.filter { ids.insert($0.Id).inserted }
             start += page.Items.count
             guard let total = page.TotalRecordCount, total > 0 || page.Items.isEmpty else { throw JellyfinError.notJellyfin }

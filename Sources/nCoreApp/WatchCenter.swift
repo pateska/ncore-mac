@@ -56,6 +56,7 @@ final class WatchCenter: ObservableObject {
     @Published private(set) var needsReconnect = false
     /// A legutóbbi frissítés hibája; csak a Beállításokban látszik.
     @Published private(set) var syncError: String?
+    @Published private(set) var skipped = 0
     @Published private(set) var syncing = false
     @Published private(set) var lastSync: Date?
     @Published private(set) var login: Login?
@@ -247,7 +248,7 @@ final class WatchCenter: ObservableObject {
         let client = client(session.address, token: token)
         syncTask = Task {
             do {
-                let events = try await client.watched(user: session.userID)
+                let (events, skipped) = try await client.history(user: session.userID)
                 let missing = store.missingItems(from: events)
                 // Ha ez a kérés nem sikerül, a régi jelölések maradnak.
                 let state = missing.isEmpty ? nil : try? await client.state(of: missing, user: session.userID)
@@ -257,7 +258,8 @@ final class WatchCenter: ObservableObject {
                 if let state { try next.drop(unplayed: state.unplayed, played: state.played.union(events.compactMap(\.item))) }
                 if next != store { store = next; revision += 1 }
                 syncs += 1
-                defaults.set("ok: \(events.filter { $0.episode == nil }.count) film, \(events.filter { $0.episode != nil }.count) rész", forKey: Self.resultKey)
+                defaults.set("ok: \(events.filter { $0.episode == nil }.count) film, \(events.filter { $0.episode != nil }.count) rész, \(skipped) kihagyva", forKey: Self.resultKey)
+                self.skipped = skipped
                 syncError = nil
                 lastSync = outside.now()
             } catch {

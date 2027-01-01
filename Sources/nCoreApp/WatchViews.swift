@@ -270,7 +270,8 @@ private struct JellyfinSection: View {
             } else if let at = center.lastSync {
                 let n = center.store.count(.jellyfin)
                 Text("\(n.films) film és \(n.episodes) rész, frissítve: \(at.formatted(date: .omitted, time: .shortened))")
-                if n.films + n.episodes == 0 { Text("Ennél a felhasználónál a Jellyfin egyetlen megnézett filmet vagy részt sem tart nyilván. Ellenőrizd, hogy az Infuse is ezzel a felhasználóval van-e belépve.") }
+                if center.skipped > 0 { Text("\(center.skipped) megnézett elemet hiányos adat miatt nem tudtam beolvasni.") }
+                if n.films + n.episodes == 0, center.skipped == 0 { Text("Ennél a felhasználónál a Jellyfin egyetlen megnézett filmet vagy részt sem tart nyilván. Ellenőrizd, hogy az Infuse is ezzel a felhasználóval van-e belépve.") }
             }
         }
         .confirmationDialog("Leválasztod a Jellyfint?", isPresented: $asksDisconnect) {
