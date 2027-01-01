@@ -125,6 +125,17 @@ final class WatchedTests: XCTestCase {
         XCTAssertEqual(b, [.ready(out), .waiting, .unknown, .waiting], "régi gyorsítótár, hiányzó dátum, hiányzó évad")
     }
 
+    /// Hetente jövő sorozat: a mai rész már megjelent, de az összegzés még az előzőnél tart, vagy már a következő hetire ugrott.
+    func testEpisodeAiringToday() async throws {
+        let today = Day(2027, 1, 1)
+        let all = [(3, Day(2026, 12, 25)), (4, today), (5, Day(2027, 1, 8))].map { TMDB.EpisodeInfo(season: 1, number: $0.0, name: "", aired: $0.1) }
+        func next(_ n: Int, coming: TMDB.EpisodeInfo) async throws -> NextEpisode {
+            try await NextEpisode.find(after: Episode(1, n), in: .init(film: TMDB.Film(show), seasons: [1], lastAired: Episode(1, 3), coming: coming), today: today) { _ in all }
+        }
+        let results = [try await next(3, coming: all[1]), try await next(3, coming: all[2]), try await next(4, coming: all[2])]
+        XCTAssertEqual(results, [.ready(all[1]), .ready(all[1]), .coming(all[2])])
+    }
+
     func testSeriesParsing() throws {
         let s = try TMDB.parseSeries(Data(#"{"id":22,"name":"Távoli part","original_name":"Far","first_air_date":"2019-02-01","seasons":[{"season_number":0},{"season_number":2},{"season_number":1}],"last_episode_to_air":{"season_number":2,"episode_number":4},"next_episode_to_air":{"season_number":2,"episode_number":5,"air_date":"2027-01-09"},"status":"Returning Series"}"#.utf8))
         XCTAssertEqual(s.seasons, [1, 2]); XCTAssertEqual(s.lastAired, Episode(2, 4)); XCTAssertTrue(s.film.series)

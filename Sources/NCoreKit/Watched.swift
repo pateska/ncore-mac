@@ -383,14 +383,17 @@ public enum NextEpisode: Equatable, Sendable {
         let coming = info.coming.flatMap { Episode($0.season, $0.number) > last ? $0 : nil }
         // A tárolt válasz óta a bejelentett rész is megjelenhetett.
         let isOut = coming?.aired.map { $0 <= today } ?? false
-        if isOut || info.lastAired.map({ $0 > last }) ?? true {
+        let isBehind = info.lastAired.map { $0 > last } ?? true
+        // A megjelenés napján a TMDB összegzése késhet, ezért kimaradt résznél az évad dátumai döntenek.
+        let skips = coming.map { Episode($0.season, $0.number) != Episode(last.season, last.number + 1) } ?? false
+        if isOut || isBehind || skips {
             for s in info.seasons where s >= last.season {
                 let aired: [TMDB.EpisodeInfo]
                 do { aired = try await load(s).filter { ($0.aired.map { $0 <= today } ?? false) && Episode(s, $0.number) > last } } catch TMDBError.missing { continue }
                 if let next = aired.min(by: { $0.number < $1.number }) { return .ready(next) }
             }
             if isOut, let coming { return .ready(coming) }
-            if info.lastAired != nil { return .unknown }
+            if isBehind, info.lastAired != nil { return .unknown }
         }
         if let coming, coming.aired != nil { return .coming(coming) }
         return info.ended ? .finished : .waiting
