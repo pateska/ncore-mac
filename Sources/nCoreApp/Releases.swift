@@ -98,6 +98,8 @@ struct ReleaseList: View {
 /// Borítók rácsban, a rács saját nagyításával.
 struct CoverGrid<Content: View, Footer: View>: View {
     @AppStorage(SettingsKey.gridScale) private var gridScale = 1.0
+    @AppStorage(SettingsKey.gridDetails) private var place = DetailPlace.popup
+    @Environment(\.gridTarget) private var target
     /// A csempék a megadott szélességgel.
     @ViewBuilder let content: (CGFloat) -> Content
     @ViewBuilder let footer: Footer
@@ -114,9 +116,10 @@ struct CoverGrid<Content: View, Footer: View>: View {
             // Pontosan az oszlopok szélessége, hogy a szakaszcímek is a borítókhoz igazodjanak.
             let columns = max(Int((space + 18) / (width + 18)), 1)
             let layout = Layout(width: width, columns: columns)
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: 18, alignment: .top), count: columns), spacing: 22) {
-                    content(width)
+                    content(width).environment(\.detailPlace, place).environment(\.gridColumns, columns)
                 }
                 .scrollTargetLayout()
                 .frame(width: CGFloat(columns) * (width + 18) - 18)
@@ -131,8 +134,47 @@ struct CoverGrid<Content: View, Footer: View>: View {
                 if settled != nil { try? await Task.sleep(for: .milliseconds(400)) }
                 if !Task.isCancelled { settled = layout }
             }
+            // A lap a borító sora alatt nyílik, ezért a sor kerül felülre, különben a képernyő alá eshetne.
+            .onChange(of: target) { _, new in
+                guard place == .below, let new else { return }
+                DispatchQueue.main.async { proxy.scrollTo(new, anchor: UnitPoint(x: 0.5, y: 0.02)) }
+            }
+            }
         }
     }
+}
+
+/// A rács egy szakasza. Ha a részletek a borító alatt nyílnak, a megnyitott csempe sora után teljes szélességben ide kerülnek.
+struct GridSection<Item: Identifiable, Header: View, Content: View>: View where Item.ID == String {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.detailPlace) private var place
+    @Environment(\.gridColumns) private var columns
+    let items: [Item]
+    var header: Header?
+    @ViewBuilder let tile: (Item) -> Content
+
+    init(items: [Item], header: Header, @ViewBuilder tile: @escaping (Item) -> Content) { (self.items, self.header, self.tile) = (items, header, tile) }
+    init(items: [Item], @ViewBuilder tile: @escaping (Item) -> Content) where Header == EmptyView { (self.items, self.tile) = (items, tile) }
+
+    var body: some View {
+        if place == .below {
+            let page = model.gridPage, cut = Self.cut(items.firstIndex { $0.id == page?.itemID }, columns: columns, count: items.count)
+            Section { ForEach(items[..<(cut ?? items.count)], content: tile) } header: { header } footer: {
+                if cut != nil, let page {
+                    ReleasePageView(page: page, place: .below) { Button("Bezárás") { model.closeGridPage() } }
+                        .id(page.id).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            if let cut, cut < items.count { Section { ForEach(items[cut...], content: tile) } }
+        } else if let header {
+            Section { ForEach(items, content: tile) } header: { header }
+        } else {
+            ForEach(items, content: tile)
+        }
+    }
+
+    /// A megnyitott csempe sorának vége.
+    static func cut(_ open: Int?, columns: Int, count: Int) -> Int? { open.map { min(($0 / columns + 1) * columns, count) } }
 }
 
 /// A torrentek filmenként, illetve évadonként egy csempével.
@@ -143,7 +185,7 @@ struct TileGrid: View {
 
     var body: some View {
         let tiles = Grouping.tiles(torrents)
-        CoverGrid { width in ForEach(tiles) { TileView(tile: $0, width: width) } } footer: { if paged { more } }
+        CoverGrid { width in GridSection(items: tiles) { TileView(tile: $0, width: width) } } footer: { if paged { more } }
     }
 
     /// A lista vége. Az oldalszám az azonosítója, ezért akkor is újra megjelenik,
@@ -166,6 +208,8 @@ struct CoverTile<Cover: View, Info: View>: View {
     let title: String
     let width: CGFloat
     var scale: CGFloat
+    /// nil, ha a lap felugró ablakban nyílik, és a csempén nem kell jelölni.
+    var isOpen: Bool?
     let open: () -> Void
     @ViewBuilder let cover: Cover
     @ViewBuilder let info: Info
@@ -175,6 +219,7 @@ struct CoverTile<Cover: View, Info: View>: View {
             // Külön elem, mert sikertelen betöltésnél a kattintás újratölti a képet.
             cover.frame(width: width, height: width * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay { if isOpen == true { RoundedRectangle(cornerRadius: 10).inset(by: -4).stroke(Color.accentColor, lineWidth: 3) } }
                 .onTapGesture(perform: open)
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -183,7 +228,7 @@ struct CoverTile<Cover: View, Info: View>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(title)
+            .buttonStyle(.plain).help(title).accessibilityValue(isOpen.map { $0 ? "Megnyitva" : "" } ?? "")
         }
         .frame(width: width)
     }
@@ -197,13 +242,14 @@ func coverTextScale(_ width: CGFloat) -> CGFloat {
 
 struct TileView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.detailPlace) private var place
     let tile: Tile
     let width: CGFloat
 
     var body: some View {
-        let t = tile.first
-        CoverTile(title: t.readableTitle, width: width, scale: coverTextScale(width)) {
-            model.openPage = .init(source: .tile(tile))
+        let t = tile.first, page = ReleasePage(source: .tile(tile))
+        CoverTile(title: t.readableTitle, width: width, scale: coverTextScale(width), isOpen: place == .popup ? nil : model.gridPage?.id == page.id) {
+            model.open(page, in: place)
         } cover: {
             TileCover(tile: tile, height: width * 1.5)
         } info: {
@@ -243,6 +289,14 @@ struct ReleasePage: Identifiable {
         case .upcoming(let u): "film:\(u.id)"
         }
     }
+    /// A csempe azonosítója a rácsban.
+    var itemID: String {
+        switch source {
+        case .tile(let t): t.id
+        case .film(let f): f.id
+        case .upcoming(let u): u.id
+        }
+    }
     /// A TMDB filmje, aminek leírása és előzetese is lehet.
     var film: TMDB.Film? {
         switch source {
@@ -257,69 +311,86 @@ struct ReleasePage: Identifiable {
 }
 
 /// Egy film vagy évad összes kiadása. A megnyitása indítja a keresést, egy közelgő filmnél viszont csak a gomb.
-struct ReleaseSheet: View {
+struct ReleasePageView<Controls: View>: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.rowScale) private var scale
+    @Environment(\.loadDelay) private var delay
     let page: ReleasePage
+    /// A borító alatt a rácscsal együtt gördül, máshol magában.
+    let place: DetailPlace
+    /// A fejléc gombjai.
+    @ViewBuilder let controls: Controls
     @AppStorage(SettingsKey.tmdbOverview) private var tmdbOverview = true
     @State private var info = TileInfo()
     @State private var attempt = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 16) {
-                switch page.source {
-                case .tile(let tile):
-                    if tile.torrents.contains(where: { model.applied.showsImage($0.type) }) {
-                        TileCover(tile: tile, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    heading(tile.first.readableTitle, tile.first.releaseYear, nil,
-                            tile.torrents.lazy.compactMap { model.score($0) }.first.map { ScoreView(score: $0) })
-                    if let film = info.film { FilmStar(film: film).font(.system(size: 17 * min(scale, 1.5))) }
-                case .film(let film): filmHeading(film)
-                case .upcoming(let u): filmHeading(u.film)
+            // Az oldalsó oszlop keskeny, ott a gombok a cím fölé kerülnek.
+            VStack(alignment: .trailing, spacing: 8) {
+                if place == .side { HStack { controls } }
+                HStack(alignment: .top, spacing: 16) {
+                    heading
+                    Spacer(minLength: 0)
+                    if place != .side { controls }
                 }
-                Spacer()
-                ZoomSlider(grid: false)
-                Button("Bezárás") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(20)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let film = page.film {
-                        FilmInfo(film: film, release: page.release,
-                                 search: page.searchesOnOpen || model.releases[page.releasesID] != nil ? nil : { model.loadFilm(film, id: page.releasesID) })
-                            .padding(.top, 20)
-                        if page.searchesOnOpen || model.releases[page.releasesID] != nil { Divider() }
-                    }
-                    if case .tile = page.source, !TileInfoView.isEmpty(info) {
-                        TileInfoView(info: info) { attempt += 1 }.padding(.top, 20).padding(.bottom, 14)
-                        Divider()
-                    }
-                    if page.searchesOnOpen || model.releases[page.releasesID] != nil {
-                        ReleaseList(id: page.releasesID, searches: searches, known: known, showsDetails: true, shown: info.description, emptyText: emptyText)
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
+            if place == .below { content } else { ScrollView { content } }
         }
-        .frame(width: 860, height: 640)
-        .modifier(NoticeOverlay())
+        // Az innen nyíló filmek már a lap fölé kerülnek.
+        .environment(\.detailPlace, .popup)
         .task(id: "\(attempt)|\(tmdbOverview)|\(model.tmdbRevision)") {
             guard case .tile(let tile) = page.source else { return }
             info = TileInfo()
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
             await TileLookup(model, showsTMDBText: tmdbOverview).load(tile, imdbID: tile.torrents.lazy.compactMap { model.imdbID($0) }.first) { info = $0 }
         }
-        .onAppear {
+        .task {
             guard page.searchesOnOpen else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
             if let film = page.film {
                 model.loadFilm(film, id: page.releasesID)
             } else if model.releases[page.releasesID] == nil {
                 model.loadReleases(page.releasesID, searches)
             }
         }
+    }
+
+    @ViewBuilder private var heading: some View {
+        switch page.source {
+        case .tile(let tile):
+            if tile.torrents.contains(where: { model.applied.showsImage($0.type) }) {
+                TileCover(tile: tile, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            heading(tile.first.readableTitle, tile.first.releaseYear, nil,
+                    tile.torrents.lazy.compactMap { model.score($0) }.first.map { ScoreView(score: $0) })
+            if let film = info.film { FilmStar(film: film).font(.system(size: 17 * min(scale, 1.5))) }
+        case .film(let film): filmHeading(film)
+        case .upcoming(let u): filmHeading(u.film)
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let film = page.film {
+                FilmInfo(film: film, release: page.release,
+                         search: page.searchesOnOpen || model.releases[page.releasesID] != nil ? nil : { model.loadFilm(film, id: page.releasesID) })
+                    .padding(.top, 20)
+                if page.searchesOnOpen || model.releases[page.releasesID] != nil { Divider() }
+            }
+            if case .tile = page.source, !TileInfoView.isEmpty(info) {
+                TileInfoView(info: info) { attempt += 1 }.padding(.top, 20).padding(.bottom, 14)
+                Divider()
+            }
+            if page.searchesOnOpen || model.releases[page.releasesID] != nil {
+                ReleaseList(id: page.releasesID, searches: searches, known: known, showsDetails: true, shown: info.description, emptyText: emptyText)
+            }
+        }
+        .padding(.horizontal, 20)
     }
 
     @ViewBuilder private func filmHeading(_ film: TMDB.Film) -> some View {
@@ -331,7 +402,7 @@ struct ReleaseSheet: View {
 
     private func heading(_ title: String, _ year: Int?, _ other: String?, _ score: ScoreView?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Headline(title: title, year: year).font(.system(size: 17 * scale, weight: .bold)).lineLimit(2)
+            Headline(title: title, year: year).font(.system(size: 17 * scale, weight: .bold)).lineLimit(place == .side ? 4 : 2)
             if let other, !other.isEmpty { Text(other).foregroundStyle(.secondary).lineLimit(1) }
             score
         }

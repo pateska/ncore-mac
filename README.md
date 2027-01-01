@@ -20,7 +20,8 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - A nem kívánt kategóriák elrejthetők, a képeik külön kikapcsolhatók.
 
 **Részletek**
-- A torrent alatt nyílnak le, vagy külön oszlopban látszanak.
+- A torrent alatt, oldalt vagy felugró ablakban nyílnak meg. A listához és a rácshoz külön beállítható. A felugró ablakban a fel és a le nyíllal lehet lépkedni.
+- A film adatlapja (rendező, szereplők, linkek) a nagy borító mellett látszik, és kikapcsolható.
 - Leírás, adatok, képek, NFO és az adott film további kiadásai.
 - Az IMDb-pontszám a listában is látszik.
 

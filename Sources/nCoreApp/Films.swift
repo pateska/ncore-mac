@@ -45,7 +45,7 @@ struct FilmRow: View {
 
     var body: some View {
         let film = saved.film, s = min(scale, 1.4)
-        let open = { model.openPage = .init(source: .film(film)) }
+        let open = { model.open(.init(source: .film(film))) }
         HStack(spacing: 12) {
             FilmCover(film: film, height: 88 * s).frame(width: 60 * s, height: 88 * s)
                 .clipShape(RoundedRectangle(cornerRadius: 6)).onTapGesture(perform: open)
@@ -74,6 +74,7 @@ struct FilmRow: View {
 /// Egy TMDB-n talált film; az nCore-on csak a megnyitása után keres.
 struct FilmTile: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.detailPlace) private var place
     let film: TMDB.Film
     let width: CGFloat
     let scale: CGFloat
@@ -83,8 +84,9 @@ struct FilmTile: View {
     var upcoming: Upcoming?
 
     var body: some View {
-        CoverTile(title: film.title, width: width, scale: scale) {
-            model.openPage = .init(source: upcoming.map { .upcoming($0) } ?? .film(film))
+        let page = ReleasePage(source: upcoming.map { .upcoming($0) } ?? .film(film))
+        CoverTile(title: film.title, width: width, scale: scale, isOpen: place == .popup ? nil : model.gridPage?.id == page.id) {
+            model.open(page, in: place)
         } cover: {
             FilmCover(film: film, height: width * 1.5)
         } info: {
@@ -139,7 +141,7 @@ struct PopularView: View {
                      position: model.popularHasMore ? model.popularPage : nil) {
             model.loadPopular(fresh: false)
         } more: { model.loadMorePopular() } tiles: { width in
-            ForEach(model.popular) { FilmTile(film: $0, width: width, scale: coverTextScale(width)) }
+            GridSection(items: model.popular) { FilmTile(film: $0, width: width, scale: coverTextScale(width)) }
         }
         .task(id: model.hasTMDBKey) { model.showPopular() }
     }
@@ -157,9 +159,9 @@ struct UpcomingView: View {
             model.loadUpcoming(fresh: false)
         } more: { model.loadMoreUpcoming() } tiles: { width in
             ForEach(list.months) { month in
-                Section {
-                    ForEach(month.films) { FilmTile(film: $0.film, width: width, scale: coverTextScale(width), upcoming: $0) }
-                } header: { SectionHeading(title: month.title, note: nil, grid: true) }
+                GridSection(items: month.films, header: SectionHeading(title: month.title, note: nil, grid: true)) {
+                    FilmTile(film: $0.film, width: width, scale: coverTextScale(width), upcoming: $0)
+                }
             }
         }
         .task(id: model.hasTMDBKey) { model.showUpcoming() }
@@ -224,6 +226,7 @@ struct FilmListView<Tiles: View>: View {
 struct FilmInfo: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.rowScale) private var scale
+    @Environment(\.loadDelay) private var delay
     let film: TMDB.Film
     var release: TMDB.Release?
     /// A keresőgomb művelete; nil, ha a keresés magától indul, vagy már elindult.
@@ -269,6 +272,8 @@ struct FilmInfo: View {
         .task(id: [attempt, model.hasTMDBKey ? 1 : 0]) {
             guard model.hasTMDBKey else { trailer = nil; return }
             status = .loading
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
             do {
                 overview = try await model.filmOverview(film)
                 status = .loaded

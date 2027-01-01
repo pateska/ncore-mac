@@ -157,27 +157,31 @@ struct TorrentText: View {
     }
 }
 
-/// A sorra kattintva a részletek közvetlenül alatta nyílnak le.
+/// A sorra kattintva a részletek közvetlenül alatta nyílnak le, vagy felugró ablakban.
 struct InlineTorrentRow: View {
     @EnvironmentObject private var model: AppModel
     let torrent: Torrent
+    var popup = false
 
     var body: some View {
-        let isOpen = model.expanded.contains(torrent.id)
+        let isOpen = !popup && model.expanded.contains(torrent.id)
+        let open = { if popup { model.open(torrent) } else { model.toggle(torrent.id) } }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Button { model.toggle(torrent.id) } label: {
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(maxHeight: .infinity).contentShape(Rectangle())
+                if !popup {
+                    Button(action: open) {
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(maxHeight: .infinity).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityHidden(true)
                 }
-                .buttonStyle(.plain).accessibilityHidden(true)
                 // A borító külön elem, mert sikertelen betöltésnél a kattintás újratölti a képet.
-                RowCover(torrent: torrent).onTapGesture { model.toggle(torrent.id) }
-                Button { model.toggle(torrent.id) } label: {
+                RowCover(torrent: torrent).onTapGesture(perform: open)
+                Button(action: open) {
                     TorrentText(torrent: torrent).frame(maxHeight: .infinity).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(isOpen ? "Lenyitva" : "Összecsukva")
+                .accessibilityValue(popup ? "" : isOpen ? "Lenyitva" : "Összecsukva")
                 TorrentButtons(torrent: torrent)
             }
             .fixedSize(horizontal: false, vertical: true)

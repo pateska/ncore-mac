@@ -10,15 +10,23 @@ struct ContentView: View {
     @State private var hitRunText = ""
     /// Az eszköztár nem zsugorítja a mezőt, hanem elrejti, ezért az ablakhoz igazodik.
     @State private var searchWidth: CGFloat = 300
-    @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
+    @AppStorage(SettingsKey.listDetails) private var listDetails = DetailPlace.below
+    @AppStorage(SettingsKey.gridDetails) private var gridDetails = DetailPlace.popup
     @AppStorage(SettingsKey.gridMode) private var gridMode = false
     @AppStorage(SettingsKey.textScale) private var textScale = 1.0
 
     var body: some View {
         splitView
+        .environment(\.gridTarget, model.gridPage?.itemID)
+        .accessibilityHidden(model.popups.top != nil)
+        .overlay { if let top = model.popups.top { PopupOverlay(popup: top, source: popupSource) } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { searchWidth = min(max($0 - 680, 300), 400) }
         .onChange(of: model.sidebar) { _, new in model.select(new) }
         .onChange(of: model.query) { model.sync() }
+        // A helyben szűrő keresés eredménye a felugró ablak alatt nem látszana.
+        .onChange(of: favouritesText) { model.closePopups() }
+        .onReceive(model.discover.$text.dropFirst().removeDuplicates()) { _ in model.closePopups() }
+        .onChange(of: gridDetails) { model.closeGridPage() }
         .toolbar {
             ToolbarItemGroup {
                 Picker("Nézet", selection: $gridMode) {
@@ -26,7 +34,7 @@ struct ContentView: View {
                     Label("Borítórács", systemImage: "square.grid.2x2").tag(true)
                 }
                 .pickerStyle(.segmented).disabled(model.showsFilms || model.showsPage)
-                ZoomSlider(grid: showsGrid && model.openPage == nil)
+                ZoomSlider(grid: showsGrid && model.popups.top == nil)
                 Menu {
                     Picker("Rendezés", selection: $model.query.sort) {
                         ForEach(SortField.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -50,7 +58,6 @@ struct ContentView: View {
         .sheet(isPresented: $model.needsLogin) {
             LoginView { model.signedIn() }
         }
-        .sheet(item: $model.openPage) { ReleaseSheet(page: $0).id($0.id).environment(\.rowScale, textScale) }
         .environment(\.rowScale, textScale)
         .task { await model.start() }
         // Az induláskor érkezett kattintást is megkapja, mert az első értéket is figyeli.
@@ -90,31 +97,97 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var splitView: some View {
-        // A rács mellett nincs részletek oszlop, ott a csempe külön lapon nyílik.
-        if inlineDetails || showsGrid || model.showsPage {
-            NavigationSplitView { sidebar } detail: {
-                switch model.section {
-                case .popular: PopularView()
-                case .upcoming: UpcomingView()
-                case .discover: DiscoverView(center: model.discover)
-                case .subtitles: SubtitleFinderView(finder: model.finder, center: model.subtitles)
-                case .account: HitRunView(center: model.account, filter: hitRunText)
-                default: TorrentList(inline: true, grid: gridMode, filter: favouritesText)
-                }
-            }
+        if model.showsPage || (showsGrid ? gridDetails : listDetails) != .side {
+            NavigationSplitView { sidebar } detail: { sectionView }
         } else {
             NavigationSplitView {
                 sidebar
             } content: {
-                TorrentList(inline: false, grid: false, filter: favouritesText).navigationSplitViewColumnWidth(min: 420, ideal: 560)
+                sectionView.navigationSplitViewColumnWidth(min: 400, ideal: 520)
             } detail: {
-                if let t = model.torrent(model.selection) {
-                    DetailView(torrent: t).id(t.id)
-                } else {
-                    ContentUnavailableView("Válassz egy torrentet", systemImage: "film")
-                }
+                sideDetail.navigationSplitViewColumnWidth(min: 320, ideal: 440)
             }
         }
+    }
+
+    @ViewBuilder private var sideDetail: some View {
+        if showsGrid {
+            if let page = model.gridPage {
+                ReleasePageView(page: page, place: .side) { ZoomSlider(grid: false) }.id(page.id)
+            } else {
+                ContentUnavailableView("Válassz egy borítót", systemImage: "film")
+            }
+        } else if let t = model.torrent(model.selection) {
+            DetailView(torrent: t).id(t.id)
+        } else {
+            ContentUnavailableView("Válassz egy torrentet", systemImage: "film")
+        }
+    }
+
+    @ViewBuilder private var sectionView: some View {
+        switch model.section {
+        case .popular: PopularView()
+        case .upcoming: UpcomingView()
+        case .discover: DiscoverView(center: model.discover)
+        case .subtitles: SubtitleFinderView(finder: model.finder, center: model.subtitles)
+        case .account: HitRunView(center: model.account, filter: hitRunText)
+        default: TorrentList(place: listDetails, grid: gridMode, filter: favouritesText)
+        }
+    }
+
+    /// A látható lista sorrendje, amin a felugró ablak nyilai végigmennek.
+    private var popupOrder: [Popup] {
+        func items(_ torrents: [Torrent]) -> [Popup] {
+            if gridMode { return gridDetails == .popup ? Grouping.tiles(torrents).map { .page(.init(source: .tile($0))) } : [] }
+            return listDetails == .popup ? torrents.map { .torrent($0) } : []
+        }
+        switch model.section {
+        case .torrents: return items(model.torrents)
+        case .favourites:
+            let filter = FavouriteFilter(favouritesText)
+            return model.favourites.films.filter(filter.matches).map { .page(.init(source: .film($0.film))) } + items(model.favourites.torrents.filter(filter.matches))
+        case .popular: return model.popular.map { .page(.init(source: .film($0))) }
+        case .upcoming: return model.upcoming.months.flatMap(\.films).map { .page(.init(source: .upcoming($0))) }
+        case .discover: return model.discover.films.map { .page(.init(source: .film($0))) }
+        case .subtitles, .account: return []
+        }
+    }
+
+    private var popupSource: PopupPager.Source {
+        let model = model
+        return .init(order: { popupOrder }, current: { model.popups.top }, hasMore: {
+            switch model.section {
+            case .torrents: model.hasMore
+            case .popular: model.popularHasMore
+            case .upcoming: model.upcoming.next != nil
+            case .discover: model.discover.hasMore
+            case .favourites, .subtitles, .account: false
+            }
+        }, loading: {
+            switch model.section {
+            case .torrents: model.loading
+            case .popular: model.popularLoading
+            case .upcoming: model.upcomingLoading
+            case .discover: model.discover.loading
+            case .favourites, .subtitles, .account: false
+            }
+        }, failed: {
+            switch model.section {
+            case .torrents: model.error != nil
+            case .popular: model.popularError != nil
+            case .upcoming: model.upcomingError != nil
+            case .discover: model.discover.error != nil
+            case .favourites, .subtitles, .account: false
+            }
+        }, load: {
+            switch model.section {
+            case .torrents: model.loadMore()
+            case .popular: model.loadMorePopular()
+            case .upcoming: model.loadMoreUpcoming()
+            case .discover: model.discover.loadMore()
+            case .favourites, .subtitles, .account: break
+            }
+        }, show: { model.stepPopup(to: $0) })
     }
 
     private var sidebar: some View {
@@ -139,9 +212,18 @@ struct NoticeOverlay: ViewModifier {
     }
 }
 
+/// A kedvencek helyi szűrése: minden beírt szónak szerepelnie kell.
+struct FavouriteFilter {
+    let words: [Substring]
+    init(_ text: String) { words = text.split(separator: " ") }
+    func matches(_ t: Torrent) -> Bool { words.allSatisfy { "\(t.title) \(t.altTitle)".localizedStandardContains($0) } }
+    func matches(_ f: SavedFilm) -> Bool { words.allSatisfy { "\(f.film.title) \(f.film.originalTitle)".localizedStandardContains($0) } }
+}
+
 struct TorrentList: View {
     @EnvironmentObject private var model: AppModel
-    let inline: Bool
+    /// Hol nyílnak a részletek a listában.
+    let place: DetailPlace
     let grid: Bool
     /// A keresőmező szövege; csak a kedvenceket szűri helyben.
     let filter: String
@@ -173,18 +255,10 @@ struct TorrentList: View {
 
     private var torrents: [Torrent] {
         guard model.section == .favourites else { return model.torrents }
-        let words = filter.split(separator: " ")
-        return model.favourites.torrents.filter { t in
-            words.allSatisfy { "\(t.title) \(t.altTitle)".localizedStandardContains($0) }
-        }
+        return model.favourites.torrents.filter(FavouriteFilter(filter).matches)
     }
 
-    private var films: [SavedFilm] {
-        let words = filter.split(separator: " ")
-        return model.favourites.films.filter { f in
-            words.allSatisfy { "\(f.film.title) \(f.film.originalTitle)".localizedStandardContains($0) }
-        }
-    }
+    private var films: [SavedFilm] { model.favourites.films.filter(FavouriteFilter(filter).matches) }
 
     /// A kedvenceknél két szakasz van; ha mindkettő üres, a felirat kerül a helyükre.
     private var sectioned: Bool { model.section == .favourites && !(torrents.isEmpty && films.isEmpty) }
@@ -205,26 +279,24 @@ struct TorrentList: View {
         if grid, sectioned {
             let films = films, tiles = Grouping.tiles(torrents)
             CoverGrid { width in
-                Section {
-                    ForEach(films) { FilmTile(film: $0.film, width: width, scale: coverTextScale(width), status: $0.status) }
-                } header: { filmHeading }
-                Section { ForEach(tiles) { TileView(tile: $0, width: width) } } header: { torrentHeading }
+                GridSection(items: films, header: filmHeading) { FilmTile(film: $0.film, width: width, scale: coverTextScale(width), status: $0.status) }
+                GridSection(items: tiles, header: torrentHeading) { TileView(tile: $0, width: width) }
             } footer: {}
         } else if grid {
             TileGrid(torrents: torrents, paged: model.section == .torrents)
-        } else if inline {
+        } else if place != .side {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if sectioned {
                         filmHeading.padding(.horizontal, 14)
                         ForEach(films) { f in
-                            FilmRow(saved: f).padding(.leading, 36).padding(.trailing, 14).padding(.vertical, 8)
+                            FilmRow(saved: f).padding(.leading, place == .popup ? 14 : 36).padding(.trailing, 14).padding(.vertical, 8)
                             Divider()
                         }
                         torrentHeading.padding(.horizontal, 14)
                     }
                     ForEach(torrents) { t in
-                        InlineTorrentRow(torrent: t).onAppear { more(t) }
+                        InlineTorrentRow(torrent: t, popup: place == .popup).onAppear { more(t) }
                     }
                     spinner
                 }

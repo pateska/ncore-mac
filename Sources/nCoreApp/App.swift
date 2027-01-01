@@ -12,11 +12,12 @@ struct NCoreApp: App {
 
     init() {
         Zoom.migrate()
+        DetailPlace.migrate()
         Notifier.shared.activate()
     }
 
     /// Amit éppen látni: a rácsból megnyitott lap már a lista nagyítását követi.
-    private var zoomsGrid: Bool { ((gridMode && !model.showsPage) || model.showsFilms) && model.openPage == nil }
+    private var zoomsGrid: Bool { ((gridMode && !model.showsPage) || model.showsFilms) && model.popups.top == nil }
     private var zoom: Double {
         get { zoomsGrid ? gridScale : textScale }
         nonmutating set { if zoomsGrid { gridScale = newValue } else { textScale = newValue } }
@@ -40,7 +41,7 @@ struct NCoreApp: App {
             }
             CommandGroup(after: .textEditing) {
                 Button("Keresés") { model.searchFocus += 1 }.keyboardShortcut("f")
-                    .disabled(model.openPage != nil || model.needsLogin)
+                    .disabled(model.needsLogin)
             }
             CommandGroup(replacing: .help) { HelpCommands(model: model) }
             CommandGroup(replacing: .appTermination) {
@@ -138,7 +139,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var releases: [String: Releases] = [:]
     @Published private(set) var favourites = FavouritesStore(directory: Services.support)
     @Published private(set) var ratings = Ratings(file: Services.ratingsFile)
-    @Published var openPage: ReleasePage?
+    /// A felugró ablak egymásból nyíló lapjai.
+    @Published private(set) var popups = PopupStack()
+    /// A rácsban oldalt vagy a borító alatt megnyitott lap.
+    @Published private(set) var gridPage: ReleasePage?
     @Published private(set) var popular: [TMDB.Film] = []
     @Published private(set) var popularPage = 0
     @Published private(set) var popularHasMore = false
@@ -270,6 +274,8 @@ final class AppModel: ObservableObject {
             category = id
             query.types = applied.searchTypes(for: id)
         }
+        closePopups()
+        closeGridPage()
         sync()
     }
 
@@ -390,8 +396,24 @@ final class AppModel: ObservableObject {
         return details[id]
     }
 
+    func open(_ t: Torrent) { popups.open(.torrent(t)) }
+
+    /// Borító alatt az ismételt kattintás becsukja.
+    func open(_ page: ReleasePage, in place: DetailPlace = .popup) {
+        switch place {
+        case .popup: popups.open(.page(page))
+        case .side: gridPage = page
+        case .below: gridPage = gridPage?.id == page.id ? nil : page
+        }
+    }
+
+    func stepPopup(to p: Popup) { popups.step(to: p) }
+    func backFromPopup() { popups.back() }
+    func closePopups() { if popups.top != nil { popups.close() } }
+    func closeGridPage() { if gridPage != nil { gridPage = nil } }
+
     func login() {
-        openPage = nil
+        closePopups()
         needsLogin = true
     }
 
@@ -409,6 +431,9 @@ final class AppModel: ObservableObject {
         detailErrors = [:]
         releases = [:]
         expanded = []
+        // A nyitott lap adatai is törlődtek.
+        closePopups()
+        closeGridPage()
     }
 
     func imdbID(_ t: Torrent) -> String? { t.imdbID ?? details[t.id]?.imdbID }
@@ -704,7 +729,7 @@ final class AppModel: ObservableObject {
             let notify = try favourites.record(film.id, result, at: Date())
             guard result.found else { return }
             let page = "film:\(film.id)"
-            if openPage?.releasesID != page { releases[page] = nil }
+            if !(popups.items.compactMap(\.page) + [gridPage].compactMap { $0 }).contains(where: { $0.releasesID == page }) { releases[page] = nil }
             if notify, watching {
                 Notifier.shared.post(id: film.id, title: film.film.title + (film.film.year.map { " (\($0))" } ?? ""))
             }
@@ -726,10 +751,11 @@ final class AppModel: ObservableObject {
         filmToOpen = nil
         guard let film = favourites.film(id)?.film else { return }
         let page = ReleasePage(source: .film(film))
-        guard openPage?.id != page.id else { return }
+        guard popups.top?.id != page.id else { return }
         // A korábbi, még üres találat ne maradjon ott.
         releases[page.id] = nil
-        openPage = page
+        popups.close()
+        open(page)
     }
 
     func nfo(_ id: Torrent.ID) async throws -> String { try await client.nfo(id: id) }
@@ -764,7 +790,6 @@ final class AppModel: ObservableObject {
         task?.cancel()
         torrents = []
         selection = nil
-        openPage = nil
         clearDetails()
         key = nil
         loading = false

@@ -125,7 +125,7 @@ struct DiscoverView: View {
                          position: center.hasMore ? center.page : nil) {
                 center.refresh()
             } more: { center.loadMore() } tiles: { width in
-                ForEach(center.films) { FilmTile(film: $0, width: width, scale: coverTextScale(width)) }
+                GridSection(items: center.films) { FilmTile(film: $0, width: width, scale: coverTextScale(width)) }
             }
         }
         .task(id: model.hasTMDBKey) { if model.hasTMDBKey { center.show() } }

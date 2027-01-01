@@ -1,5 +1,12 @@
 # Változások
 
+## 0.10 – 2027. január 1.
+
+- **Részletek felugró ablakban:** az app ablakán belül, a lista fölött nyílnak meg, a lista közben a helyén marad. Esc vagy egy mellé kattintás bezárja, a fel és a le nyíl az előző vagy a következő elemre lép.
+- Külön beállítható, hol nyíljanak meg a részletek a listában és a rácsban: oldalt, a torrent vagy a borító alatt, vagy felugró ablakban.
+- A részletekben nagyobb a borító: a film adatlapja mellett áll, és olyan magas, mint a táblázat.
+- Az adatlap a Beállításokban kikapcsolható.
+
 ## 0.9.1 – 2026. december 31.
 
 - A fiókkártyáról lekerült az arány, mert az nCore-on már nincs ilyen, csak hit'n'run. A torrentek saját aránya a hit'n'run listában megmaradt.

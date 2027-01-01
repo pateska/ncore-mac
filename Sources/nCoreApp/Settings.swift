@@ -3,7 +3,11 @@ import SwiftUI
 
 enum SettingsKey {
     static let hungarianTitles = "hungarianTitles"
+    /// 0.9-ig kapcsoló volt; már csak az átálláshoz kell.
     static let inlineDetails = "inlineDetails"
+    static let listDetails = "listDetails"
+    static let gridDetails = "gridDetails"
+    static let showInfo = "showInfo"
     static let gridMode = "gridMode"
     static let textScale = "textScale"
     static let gridScale = "gridScale"
@@ -131,7 +135,9 @@ struct GeneralSettings: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsKey.showHitRun) private var showHitRun = true
     @AppStorage(SettingsKey.hungarianTitles) private var hungarianTitles = true
-    @AppStorage(SettingsKey.inlineDetails) private var inlineDetails = true
+    @AppStorage(SettingsKey.listDetails) private var listDetails = DetailPlace.below
+    @AppStorage(SettingsKey.gridDetails) private var gridDetails = DetailPlace.popup
+    @AppStorage(SettingsKey.showInfo) private var showInfo = true
     @AppStorage(SettingsKey.textScale) private var textScale = 1.0
     @AppStorage(SettingsKey.gridScale) private var gridScale = 1.0
     @AppStorage(SettingsKey.watchFilms) private var watchFilms = true
@@ -144,9 +150,13 @@ struct GeneralSettings: View {
                     Text("Magyar cím a release név helyett")
                     Text("A nyelv, a felbontás, a hang és a forrás kis jelvényként látszik a cím alatt.")
                 }
-                Toggle(isOn: $inlineDetails) {
-                    Text("Részletek a torrent alatt")
-                    Text("Kattintásra a torrent alatt nyílnak le, külön oszlop nélkül.")
+            }
+            Section("Részletek") {
+                place("A listában", nil, $listDetails, grid: false)
+                place("A rácsban", "A Népszerű most, a Hamarosan és a Felfedezés is ezt követi.", $gridDetails, grid: true)
+                Toggle(isOn: $showInfo) {
+                    Text("Adatlap mutatása")
+                    Text("Rendező, szereplők, linkek és a film többi adata.")
                 }
             }
             Section("Fiókkártya") {
@@ -180,6 +190,15 @@ struct GeneralSettings: View {
             }
         }
         .settingsForm()
+    }
+
+    private func place(_ name: String, _ note: String?, _ value: Binding<DetailPlace>, grid: Bool) -> some View {
+        Picker(selection: value) {
+            ForEach(DetailPlace.allCases, id: \.self) { Text($0.label(grid: grid)).tag($0) }
+        } label: {
+            Text(name)
+            if let note { Text(note) }
+        }
     }
 
     private func zoom(_ name: String, _ note: String, _ value: Binding<Double>, grid: Bool) -> some View {
