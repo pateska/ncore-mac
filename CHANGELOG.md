@@ -6,6 +6,11 @@
 - Külön beállítható, hol nyíljanak meg a részletek a listában és a rácsban: oldalt, a torrent vagy a borító alatt, vagy felugró ablakban.
 - A részletekben nagyobb a borító: a film adatlapja mellett áll, és olyan magas, mint a táblázat.
 - Az adatlap a Beállításokban kikapcsolható.
+- **Megnézettek:** pipa jelzi a listában, a rácsban és a TMDB lapjain, amit már láttál. Kikapcsolható.
+- **Jellyfin-kapcsolat:** az app beolvassa a megnézett filmeket és részeket. Csak olvas, a Jellyfinben semmit nem módosít.
+- **Trakt-előzmény importálása** a Trakt hivatalos exportjából, belépés nélkül. Az importált rész később egyben törölhető.
+- **Megnéztem gomb** a filmek és a részek részleteinél, visszavonható.
+- **Folytatás** az oldalsávban: a sorozatok következő része, egy kattintással kereshető az nCore-on.
 
 ## 0.9.1 – 2026. december 31.
 

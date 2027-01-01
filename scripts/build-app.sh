@@ -32,6 +32,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleDevelopmentRegion</key><string>hu</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>A helyi hálózaton lévő Jellyfin-szervered megnézett filmjeinek és részeinek beolvasásához kell.</string>
 <!-- http csak külső képekhez kell, ezek kiszolgálói előre nem ismertek. A többi kérést a kód is https-re korlátozza. -->
 <key>NSAppTransportSecurity</key><dict>
 <key>NSAllowsArbitraryLoads</key><true/>

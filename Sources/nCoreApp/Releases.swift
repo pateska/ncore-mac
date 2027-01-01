@@ -30,7 +30,11 @@ private struct ReleaseRow: View {
 
     private var text: some View {
         VStack(alignment: .leading, spacing: 4 * scale) {
-            ReleaseName(torrent: torrent)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                ReleaseName(torrent: torrent)
+                // Filmnél a lap fejléce már mutatja.
+                if torrent.isSeries { SeenMark(subject: .torrents([torrent])).font(.system(size: 12 * scale)) }
+            }
             if !torrent.badges.isEmpty { BadgeRow(badges: torrent.badges) }
             TorrentMeta(torrent: torrent, showScore: false)
         }
@@ -259,6 +263,7 @@ struct TileView: View {
             }
             if let score = tile.torrents.lazy.compactMap({ model.score($0) }).first { ScoreView(score: score) }
         }
+        .overlay(alignment: .topLeading) { SeenMark(subject: .torrents(tile.torrents), onCover: true).font(.system(size: 20 * min(max(coverTextScale(width), 1), 1.8))).allowsHitTesting(false) }
     }
 }
 
@@ -276,10 +281,15 @@ private struct TileCover: View {
 
 /// Egy film kiadásainak lapja: a rács csempéjéből vagy a TMDB listáiból nyílik.
 struct ReleasePage: Identifiable {
-    enum Source { case tile(Tile), film(TMDB.Film), upcoming(Upcoming) }
+    enum Source { case tile(Tile), film(TMDB.Film), upcoming(Upcoming), episode(UpNext) }
     let source: Source
     var id: String {
-        if case .upcoming(let u) = source { "upcoming:\(u.id)" } else { releasesID }
+        switch source {
+        case .upcoming(let u): "upcoming:\(u.id)"
+        // Nem lehet azonos a csempéével, különben a rács nem rajzolja ki.
+        case .episode(let u): "episode:\(u.id)"
+        default: releasesID
+        }
     }
     /// Ugyanannak a filmnek a találatai mindkét lapján közösek.
     var releasesID: String {
@@ -287,6 +297,7 @@ struct ReleasePage: Identifiable {
         case .tile(let t): "tile:\(t.id)"
         case .film(let f): "film:\(f.id)"
         case .upcoming(let u): "film:\(u.id)"
+        case .episode(let u): "\(u.id)|\(u.episode.code)"
         }
     }
     /// A csempe azonosítója a rácsban.
@@ -295,6 +306,7 @@ struct ReleasePage: Identifiable {
         case .tile(let t): t.id
         case .film(let f): f.id
         case .upcoming(let u): u.id
+        case .episode(let u): u.id
         }
     }
     /// A TMDB filmje, aminek leírása és előzetese is lehet.
@@ -303,6 +315,7 @@ struct ReleasePage: Identifiable {
         case .tile: nil
         case .film(let f): f
         case .upcoming(let u): u.film
+        case .episode(let u): u.film
         }
     }
     /// Csak közelgő filmnél van; ott a keresés is gombra vár.
@@ -352,7 +365,7 @@ struct ReleasePageView<Controls: View>: View {
             guard page.searchesOnOpen else { return }
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            if let film = page.film {
+            if case .episode(let u) = page.source { model.loadEpisode(u, id: page.releasesID) } else if let film = page.film {
                 model.loadFilm(film, id: page.releasesID)
             } else if model.releases[page.releasesID] == nil {
                 model.loadReleases(page.releasesID, searches)
@@ -367,10 +380,14 @@ struct ReleasePageView<Controls: View>: View {
                 TileCover(tile: tile, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
             }
             heading(tile.first.readableTitle, tile.first.releaseYear, nil,
-                    tile.torrents.lazy.compactMap { model.score($0) }.first.map { ScoreView(score: $0) })
+                    tile.torrents.lazy.compactMap { model.score($0) }.first.map { ScoreView(score: $0) },
+                    tile.torrents.count == 1 || !tile.first.isSeries ? SeenButton(tile.first, imdbID: tile.torrents.lazy.compactMap { model.imdbID($0) }.first) : nil)
             if let film = info.film { FilmStar(film: film).font(.system(size: 17 * min(scale, 1.5))) }
         case .film(let film): filmHeading(film)
         case .upcoming(let u): filmHeading(u.film)
+        case .episode(let u):
+            FilmCover(film: u.searchFilm, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
+            heading(u.title, nil, [u.episode.text, u.name].filter { !$0.isEmpty }.joined(separator: " – "), nil, SeenButton(ids: u.ids, episodes: [u.episode]))
         }
     }
 
@@ -396,15 +413,17 @@ struct ReleasePageView<Controls: View>: View {
     @ViewBuilder private func filmHeading(_ film: TMDB.Film) -> some View {
         FilmCover(film: film, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
         heading(film.title, film.year, film.originalTitle == film.title ? nil : film.originalTitle,
-                film.score.map { ScoreView(score: $0, source: "TMDB") })
+                film.score.map { ScoreView(score: $0, source: "TMDB") },
+                film.series ? nil : SeenButton(ids: MediaIDs(film, imdbID: model.favourites.film(film.id)?.imdbID)))
         FilmStar(film: film).font(.system(size: 17 * min(scale, 1.5)))
     }
 
-    private func heading(_ title: String, _ year: Int?, _ other: String?, _ score: ScoreView?) -> some View {
+    private func heading(_ title: String, _ year: Int?, _ other: String?, _ score: ScoreView?, _ seen: SeenButton?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Headline(title: title, year: year).font(.system(size: 17 * scale, weight: .bold)).lineLimit(place == .side ? 4 : 2)
             if let other, !other.isEmpty { Text(other).foregroundStyle(.secondary).lineLimit(1) }
             score
+            seen
         }
         .font(.system(size: 13 * scale))
     }
@@ -414,14 +433,18 @@ struct ReleasePageView<Controls: View>: View {
     }
 
     private var emptyText: String {
-        if case .tile = page.source { "Nincs másik kiadás." } else { "Még nincs fent az nCore-on" }
+        switch page.source {
+        case .tile: "Nincs másik kiadás."
+        case .episode: "Ez a rész még nincs fent az nCore-on"
+        case .film, .upcoming: "Még nincs fent az nCore-on"
+        }
     }
 
     private var searches: [ReleaseSearch] {
         switch page.source {
         case .tile(let tile):
             [ReleaseSearch(for: tile.first, imdbID: tile.torrents.lazy.compactMap(\.imdbID).first)].compactMap { $0 }
-        case .film, .upcoming: model.filmSearches[page.releasesID] ?? []
+        case .film, .upcoming, .episode: model.filmSearches[page.releasesID] ?? []
         }
     }
 }

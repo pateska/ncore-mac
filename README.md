@@ -35,6 +35,13 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - **Felfedezés:** filmek és sorozatok keresése ország, műfaj, év, pontszám, nyelv és hossz szerint, vagy cím alapján.
 - Hiányzó borítók pótlása, magyar filmleírás, hasonló filmek és előzetes. Az előzetes a böngészőben nyílik meg.
 
+**Megnézettek**
+- Pipa jelzi a listában, a rácsban és a TMDB lapjain, amit már láttál. Kikapcsolható.
+- **Jellyfin:** az app beolvassa, mit néztél meg. Csak olvas, a Jellyfinben semmit nem módosít. A belépés gyors csatlakozással (Quick Connect) történik, jelszó csak akkor kell, ha a szerveren ez ki van kapcsolva.
+- **Trakt-előzmény:** a Trakt hivatalos exportja egyszer importálható, belépés nélkül.
+- **Megnéztem:** filmet és részt kézzel is megjelölhetsz, ez csak az appban látszik.
+- **Folytatás:** a sorozataid következő része. Rákattintva megkeresi az adott rész és az évad kiadásait az nCore-on. Azokhoz a részekhez, amelyek még nincsenek a Jellyfinedben, TMDB-kulcs is kell.
+
 **Feliratok** (saját SubDL-kulccsal)
 - Magyar és angol feliratok keresése filmekhez és sorozatokhoz a [SubDL](https://subdl.com)-en, gombnyomásra. A torrenthez jól illő feliratok jelölést kapnak.
 - **SubDL-kereső:** felirat keresése torrent nélkül, cím alapján, több nyelven.
@@ -49,9 +56,11 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 | --- | --- |
 | ![Borítórács sötét módban](docs/racs.png) | ![Hamarosan megjelenő filmek](docs/hamarosan.png) |
 
-| Kedvencek | Beállítások |
+| Kedvencek | Folytatás |
 | --- | --- |
-| ![Kedvencek: mentett filmek és torrentek](docs/kedvencek.png) | ![Beállítások](docs/beallitasok.png) |
+| ![Kedvencek: mentett filmek és torrentek](docs/kedvencek.png) | ![Folytatás: a sorozatok következő részei](docs/folytatas.png) |
+
+<img src="docs/beallitasok.png" width="500" alt="Beállítások: megnézettek, Jellyfin és Trakt-előzmény">
 
 A változások listája: [CHANGELOG.md](CHANGELOG.md)
 
@@ -110,16 +119,17 @@ Az app nem használ saját szervert, és nem gyűjt használati statisztikát. E
 | Hová | Mit kap |
 | --- | --- |
 | ncore.pro | A böngészéshez, kereséshez és letöltéshez szükséges kéréseket, a te munkameneteddel. Ide tartozik a mentett filmek rendszeres keresése, valamint induláskor, belépéskor és frissítéskor a profilod és a hit'n'run oldalad lekérése is. |
-| TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. A Felfedezésben a beállított szűrőket vagy a beírt címet is. Az XXX kategória címeit nem. |
+| TMDB | Csak ha megadtál kulcsot: a kulcsodat, a film IMDb- vagy TMDB-azonosítóját, ezek hiányában a címét és az évét. A Felfedezésben a beállított szűrőket vagy a beírt címet is. A megnézett sorozataidnál az azonosítót és az évad számát. Az XXX kategória címeit nem. |
 | SubDL | Csak ha megadtál kulcsot, és rákattintasz a Feliratok gombra: a kulcsodat, a film vagy sorozat IMDb-azonosítóját, sorozatnál az évad és a rész számát. A SubDL-keresőben a beírt címet és a választott nyelveket is. Letöltéskor és fordításkor a kiválasztott felirat azonosítóját is. |
+| Jellyfin | Csak ha csatlakoztatod: a saját szervered a belépési kulcsot, az app nevét és verzióját, és egy véletlen eszközazonosítót kap. Az app innen csak olvas. |
 | IMDb | Semmit rólad vagy a keresésedről: az app naponta legfeljebb egyszer letölti a nyilvános pontszámfájlt, és abból helyben keres. |
 | Képtárhelyek | A torrentek borítóit és képeit az a külső kiszolgáló adja, ahová a feltöltő tette őket. Az nCore sütijeit nem kapják meg. |
 
-Mint minden letöltésnél, ezek a kiszolgálók látják az IP-címedet. Egyes külső képek csak titkosítatlan (http) címen érhetők el. Az ncore.pro, a TMDB, a SubDL és az IMDb felé az app csak https-t használ.
+Mint minden letöltésnél, ezek a kiszolgálók látják az IP-címedet. Egyes külső képek csak titkosítatlan (http) címen érhetők el. Az ncore.pro, a TMDB, a SubDL és az IMDb felé az app csak https-t használ. A Jellyfin helyi címe lehet http is; ha a cím nem helyi, az app előbb figyelmeztet. A Traktnak az app semmit nem küld.
 
 A gépeden marad:
-- a TMDB- és a SubDL-kulcs a macOS kulcskarikájában,
-- a kedvencek, az IMDb-pontszámok és a folyamatban lévő fordítások azonosítói itt: `~/Library/Application Support/nCore`,
+- a TMDB- és a SubDL-kulcs, valamint a Jellyfin belépési kulcsa a macOS kulcskarikájában,
+- a kedvencek, a megnézettek, az IMDb-pontszámok és a folyamatban lévő fordítások azonosítói itt: `~/Library/Application Support/nCore`,
 - a képek és a TMDB válaszai itt: `~/Library/Caches/local.ncore.mac`,
 - a letöltött torrent fájlok az ideiglenes mappában. **Ezeket ne add tovább,** mert a fiókodhoz kötött azonosítót tartalmazhatnak.
 

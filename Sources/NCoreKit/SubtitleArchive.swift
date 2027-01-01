@@ -14,6 +14,14 @@ public enum SubtitleFileError: LocalizedError, Equatable {
     }
 }
 
+/// Meddig bonthat ki egy csomagot, mielőtt gyanúsnak számít.
+struct ZipLimits {
+    var entries: Int
+    var files: Int
+    /// A kibontott méret összesen.
+    var size: Int
+}
+
 /// A letöltött feliratok kibontása a memóriában és mentése. Csak feliratfájl kerülhet a lemezre.
 public enum SubtitleArchive {
     public struct Item: Equatable, Sendable {
@@ -109,6 +117,13 @@ public enum SubtitleArchive {
 
     /// Csak a szokásos, titkosítatlan zipet olvassa. Hivatkozást, mappát és más fájlt kihagy.
     static func unzip(_ archive: Data) throws -> [Item] {
+        var items: [Item] = []
+        try unzip(archive, limits: ZipLimits(entries: entryLimit, files: fileLimit, size: sizeLimit), name: safeName) { items.append($0) }
+        return items
+    }
+
+    /// A `name` a bejegyzés útvonalából ad nevet, vagy nil-lel kihagyja. Egyszerre egy kibontott fájl van a memóriában.
+    static func unzip(_ archive: Data, limits: ZipLimits, name accept: (String) -> String?, visit: (Item) throws -> Void) throws {
         let b = [UInt8](archive)
         func u16(_ i: Int) throws -> Int {
             guard i >= 0, i + 2 <= b.count else { throw SubtitleFileError.damaged }
@@ -120,8 +135,8 @@ public enum SubtitleArchive {
             throw SubtitleFileError.damaged
         }
         let count = try u16(end + 10)
-        guard count <= entryLimit else { throw SubtitleFileError.tooLarge }
-        var at = try u32(end + 16), items: [Item] = [], total = 0
+        guard count <= limits.entries else { throw SubtitleFileError.tooLarge }
+        var at = try u32(end + 16), files = 0, total = 0
         for _ in 0..<count {
             guard try u32(at) == 0x02014B50 else { throw SubtitleFileError.damaged }
             let system = try u16(at + 4) >> 8, flags = try u16(at + 8), method = try u16(at + 10), crc = try u32(at + 16)
@@ -133,10 +148,11 @@ public enum SubtitleArchive {
             let type = mode & 0xF000
             // Unixos bejegyzésnél csak a közönséges fájl jó; a hivatkozás kimarad.
             if [3, 19].contains(system), type != 0, type != 0x8000 { continue }
-            guard let name = safeName(decode(raw)) else { continue }
+            guard let name = accept(decode(raw)) else { continue }
             guard flags & 1 == 0, method == 0 || method == 8 else { throw SubtitleFileError.damaged }
             total += size
-            guard size <= sizeLimit, total <= sizeLimit, items.count < fileLimit else { throw SubtitleFileError.tooLarge }
+            files += 1
+            guard size <= limits.size, total <= limits.size, files <= limits.files else { throw SubtitleFileError.tooLarge }
             guard try u32(header) == 0x04034B50 else { throw SubtitleFileError.damaged }
             let start = header + 30 + (try u16(header + 26)) + (try u16(header + 28))
             guard start + packed <= b.count else { throw SubtitleFileError.damaged }
@@ -149,9 +165,8 @@ public enum SubtitleArchive {
                 data = try inflate(body, size)
             }
             guard crc32(data) == UInt32(crc) else { throw SubtitleFileError.damaged }
-            items.append(Item(name: name, data: data))
+            try visit(Item(name: name, data: data))
         }
-        return items
     }
 
     /// A jelzett méretnél egy bájttal nagyobb helyre bont, így a hazug méret kiderül, de a memóriát nem töltheti meg.

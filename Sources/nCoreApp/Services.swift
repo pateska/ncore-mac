@@ -39,6 +39,13 @@ enum Services {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
+    /// Átirányítást nem követ, hogy a belépési kulcs csak a megadott szerverhez mehessen.
+    static let jellyfin: JellyfinClient.Transport = { request in
+        let (data, response) = try await anonymous.data(for: request, delegate: NoRedirects())
+        let http = response as? HTTPURLResponse
+        return (data, http?.statusCode ?? 0, http?.value(forHTTPHeaderField: "Location"))
+    }
+
     static let ratingsFile = support.appendingPathComponent("imdb-pontszamok.bin")
 
     /// Naponta legfeljebb egyszer tölti le az IMDb nyilvános pontszámait. Hiba esetén a régi fájl marad.
@@ -58,7 +65,7 @@ enum Services {
 
 /// A kulcsok a macOS kulcskarikájában.
 enum Keychain: String {
-    case tmdb = "TMDB", subdl = "SubDL"
+    case tmdb = "TMDB", subdl = "SubDL", jellyfin = "Jellyfin"
 
     private var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.ncore.mac.\(rawValue.lowercased())", kSecAttrAccount: "api-key"]
@@ -77,6 +84,10 @@ enum Keychain: String {
         let new = item.query.merging([kSecValueData: Data(value.utf8), kSecAttrLabel: "nCore – \(item.rawValue)-kulcs"]) { $1 }
         return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
     }
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 
 /// A kulcs fejlécben megy, ezért idegen címre átirányításkor le kell venni.

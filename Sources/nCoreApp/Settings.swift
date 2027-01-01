@@ -16,6 +16,7 @@ enum SettingsKey {
     static let tmdbOverview = "tmdbOverview"
     static let subtitleFolder = "subtitleFolder"
     static let showHitRun = "showHitRun"
+    static let showWatched = "showWatched"
     static let sidebarGroups = "sidebarGroups"
 }
 
@@ -79,6 +80,7 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label("Általános", systemImage: "gearshape") }
             TMDBSettings().tabItem { Label("TMDB", systemImage: "film") }
             SubtitleSettings().tabItem { Label("Feliratok", systemImage: "captions.bubble") }
+            WatchSettings().tabItem { Label("Megnézettek", systemImage: "checkmark.circle") }
             CategoryEditor().tabItem { Label("Kategóriák", systemImage: "square.grid.3x3.square") }
         }
         // Bezáráskor nem vár a szerkesztés utáni szünetre.
@@ -153,7 +155,7 @@ struct GeneralSettings: View {
             }
             Section("Részletek") {
                 place("A listában", nil, $listDetails, grid: false)
-                place("A rácsban", "A Népszerű most, a Hamarosan és a Felfedezés is ezt követi.", $gridDetails, grid: true)
+                place("A rácsban", "A Folytatás, a Népszerű most, a Hamarosan és a Felfedezés is ezt követi.", $gridDetails, grid: true)
                 Toggle(isOn: $showInfo) {
                     Text("Adatlap mutatása")
                     Text("Rendező, szereplők, linkek és a film többi adata.")
@@ -332,7 +334,7 @@ private struct KeyField: View {
     }
 }
 
-private extension View {
+extension View {
     func settingsForm() -> some View { formStyle(.grouped).frame(width: 500).fixedSize(horizontal: false, vertical: true) }
     func settingsNote() -> some View {
         font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

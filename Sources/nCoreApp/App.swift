@@ -92,7 +92,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Mit mutat a főablak; a torrentlista a többi alatt is megmarad.
-    enum Section { case torrents, favourites, popular, upcoming, discover, subtitles, account }
+    enum Section { case torrents, favourites, upNext, popular, upcoming, discover, subtitles, account }
 
     struct Similar {
         var films: [TMDB.Film] = []
@@ -100,7 +100,7 @@ final class AppModel: ObservableObject {
         var error: String?
     }
 
-    static let favouritesID = "kedvencek", popularID = "nepszeru", upcomingID = "hamarosan", discoverID = "felfedezes", subtitlesID = "subdl", accountID = "fiok"
+    static let favouritesID = "kedvencek", upNextID = "folytatas", popularID = "nepszeru", upcomingID = "hamarosan", discoverID = "felfedezes", subtitlesID = "subdl", accountID = "fiok"
 
     /// Az elindított keresés; a keresőmező félkész tartalma nincs benne.
     @Published var query = Query()
@@ -193,6 +193,8 @@ final class AppModel: ObservableObject {
     let subtitles = SubtitleCenter()
     let account = AccountCenter()
     let discover = DiscoverCenter()
+    let watch = WatchCenter()
+    private var activeObserver: NSObjectProtocol?
     private(set) lazy var finder = SubtitleFinder(center: subtitles)
     /// Belépés után és induláskor egyszer kell lekérni a fiók adatait.
     private var accountPending = true
@@ -209,6 +211,10 @@ final class AppModel: ObservableObject {
         if let b = favourites.backup {
             notice = "A kedvencek fájlja sérült volt, a másolata: \(b.lastPathComponent)"
         }
+        if let b = watch.store.backup { notice = "A megnézettek fájlja sérült volt, a másolata: \(b.lastPathComponent)" }
+        activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.watch.activate() }
+        }
         Task {
             // A kulcskarika engedélyt kérhet, ezért nem a fő szálon olvassuk.
             let k = await Task.detached { Keychain.read(.tmdb) }.value
@@ -216,6 +222,7 @@ final class AppModel: ObservableObject {
             let s = await Task.detached { Keychain.read(.subdl) }.value
             // Közben a Beállításokban már megadhatták.
             if !subtitles.hasKey { await subtitles.useKey(s) }
+            await watch.start()
         }
         Task {
             while true {
@@ -246,6 +253,7 @@ final class AppModel: ObservableObject {
             accountPending = true
             reload()
         case .favourites: clearDetails()
+        case .upNext: watch.sync(); watch.loadUpNext()
         case .popular: loadPopular(fresh: true)
         case .upcoming: loadUpcoming(fresh: true)
         case .discover: discover.refresh()
@@ -264,6 +272,7 @@ final class AppModel: ObservableObject {
         switch id {
         case nil: return
         case Self.favouritesID: section = .favourites
+        case Self.upNextID: section = .upNext
         case Self.popularID: section = .popular
         case Self.upcomingID: section = .upcoming
         case Self.discoverID: section = .discover
@@ -302,7 +311,7 @@ final class AppModel: ObservableObject {
     }
 
     /// A TMDB listái mindig rácsban látszanak.
-    var showsFilms: Bool { section == .popular || section == .upcoming || section == .discover }
+    var showsFilms: Bool { section == .upNext || section == .popular || section == .upcoming || section == .discover }
     /// Saját elrendezésű lapok, a lista–rács váltó nem vonatkozik rájuk.
     var showsPage: Bool { section == .subtitles || section == .account }
 
@@ -459,6 +468,7 @@ final class AppModel: ObservableObject {
     func useTMDBKey(_ k: String?) async {
         await Services.tmdb.setKey(k)
         hasTMDBKey = k != nil
+        watch.useTMDB(k != nil)
         overviews = [:]
         similar = [:]
         popularTask?.cancel()
@@ -579,6 +589,21 @@ final class AppModel: ObservableObject {
             if imdbID == nil { imdbID = try? await Services.tmdb.imdbID(of: film) }
             guard !Task.isCancelled else { return }
             let searches = ReleaseSearch.searches(for: film, imdbID: imdbID)
+            filmSearches[id] = searches
+            releases[id] = Releases()
+            loadReleases(id, searches)
+        }
+    }
+
+    /// Egy sorozat következő része: csak a részt vagy az egész évadot tartalmazó kiadások kellenek.
+    func loadEpisode(_ u: UpNext, id: String) {
+        guard releases[id] == nil else { return }
+        releases[id] = Releases(loading: true)
+        releaseTasks[id] = Task {
+            var imdbID = u.ids.imdb
+            if imdbID == nil, let film = u.film { imdbID = try? await Services.tmdb.imdbID(of: film) }
+            guard !Task.isCancelled else { return }
+            let searches = ReleaseSearch.searches(for: u.searchFilm, imdbID: imdbID, episode: u.episode)
             filmSearches[id] = searches
             releases[id] = Releases()
             loadReleases(id, searches)

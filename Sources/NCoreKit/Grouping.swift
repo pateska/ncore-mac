@@ -48,6 +48,8 @@ public struct ReleaseSearch: Equatable, Sendable {
     var exactTitle = false
     /// Sorozatnál az évet a keresés nem követeli meg, a biztos egyezés igen.
     var filmYear: Int?
+    /// Csak az ezt a részt tartalmazó kiadások kellenek, akár egész évad.
+    var episode: Episode?
 
     /// nil, ha nincs mire keresni (nem film vagy sorozat).
     public init?(for t: Torrent, imdbID: String? = nil) {
@@ -84,6 +86,13 @@ public struct ReleaseSearch: Equatable, Sendable {
         return out
     }
 
+    /// A következő rész kiadásai: azonosítóval, majd a részre és az évadra név szerint.
+    public static func searches(for film: TMDB.Film, imdbID: String?, episode e: Episode) -> [ReleaseSearch] {
+        let all = searches(for: film, imdbID: imdbID), names = all.filter { $0.query.field == .name }
+        return all.filter { $0.query.field == .imdb }.map { var s = $0; s.episode = e; return s }
+            + [e.code, String(format: "S%02d", e.season)].flatMap { code in names.map { var s = $0; s.query.text += " " + code; s.episode = e; return s } }
+    }
+
     private init(_ film: TMDB.Film, imdbID: String?, text: String, field: SearchField) {
         self.imdbID = imdbID
         titleKeys = Set([film.title, film.originalTitle].map(Grouping.titleKey)).subtracting([""])
@@ -114,6 +123,10 @@ public struct ReleaseSearch: Equatable, Sendable {
 
     public func matches(_ t: Torrent) -> Bool {
         guard t.isVideo else { return false }
+        if let e = episode {
+            guard let s = t.seasons, s.contains(e.season) else { return false }
+            if s.count == 1, let parts = ReleaseInfo.episodes(in: t.title), !parts.contains(e.number) { return false }
+        }
         if exactTitle {
             if let imdbID, let other = t.imdbID { return other == imdbID }
             // Ha az azonosítóra jött találatként, az évszám a névből hiányozhat.

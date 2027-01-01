@@ -91,9 +91,10 @@ struct TorrentMeta: View {
 struct Headline: View {
     let title: String
     let year: Int?
+    var seen: SeenMark.Subject?
 
-    init(title: String, year: Int?) { (self.title, self.year) = (title, year) }
-    init(torrent: Torrent) { self.init(title: torrent.readableTitle, year: torrent.releaseYear) }
+    init(title: String, year: Int?, seen: SeenMark.Subject? = nil) { (self.title, self.year, self.seen) = (title, year, seen) }
+    init(torrent: Torrent) { self.init(title: torrent.readableTitle, year: torrent.releaseYear, seen: .torrents([torrent])) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -101,6 +102,7 @@ struct Headline: View {
             if let year {
                 Text(verbatim: "(\(year))").foregroundStyle(.secondary).fixedSize()
             }
+            if let seen { SeenMark(subject: seen) }
         }
     }
 }
@@ -146,7 +148,11 @@ struct TorrentText: View {
                 }
                 if !torrent.badges.isEmpty { BadgeRow(badges: torrent.badges) }
             } else {
-                Text(torrent.title).font(headline).lineLimit(lines)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(torrent.title).lineLimit(lines)
+                    SeenMark(subject: .torrents([torrent]))
+                }
+                .font(headline)
                 if !torrent.altTitle.isEmpty {
                     Text(torrent.altTitle).font(.system(size: 13 * scale)).foregroundStyle(.secondary).lineLimit(1)
                 }

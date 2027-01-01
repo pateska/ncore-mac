@@ -133,8 +133,9 @@ struct DetailBody: View {
         }
         Divider()
         rows(d.stats)
-        if d.hasNFO || releaseSearch != nil || similarID != nil || subtitleQuery != nil {
+        if d.hasNFO || releaseSearch != nil || similarID != nil || subtitleQuery != nil || seenButton != nil {
             FlowLayout(spacing: 8) {
+                seenButton
                 if let url = similarID.flatMap({ model.trailers[$0] }) { TrailerButton(url: url) }
                 if let search = releaseSearch, model.releases[releasesID] == nil {
                     Button { model.loadReleases(releasesID, [search]) } label: { Label("További kiadások", systemImage: "square.stack") }
@@ -160,6 +161,8 @@ struct DetailBody: View {
             }
         }
     }
+
+    private var seenButton: SeenButton? { SeenButton(torrent, imdbID: model.imdbID(torrent)) }
 
     private var similarTitle: String { torrent.isSeries ? "Hasonló sorozatok" : "Hasonló filmek" }
 

@@ -80,7 +80,7 @@ struct ContentView: View {
             } clear: { draft.clear(&model.query) }
         case .favourites:
             SearchBox(text: $favouritesText, prompt: "Keresés a kedvencek között", width: searchWidth, focus: model.searchFocus) {} clear: { favouritesText = "" }
-        case .popular, .upcoming:
+        case .popular, .upcoming, .upNext:
             // A TMDB-listákban nincs mit szűrni: innen az nCore egészében keres.
             SearchBox(text: $popularText, field: $draft.field, prompt: Category.searchPrompt(for: Category.all.id), width: searchWidth, focus: model.searchFocus) {
                 guard !popularText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -126,6 +126,7 @@ struct ContentView: View {
 
     @ViewBuilder private var sectionView: some View {
         switch model.section {
+        case .upNext: UpNextView(center: model.watch)
         case .popular: PopularView()
         case .upcoming: UpcomingView()
         case .discover: DiscoverView(center: model.discover)
@@ -146,6 +147,7 @@ struct ContentView: View {
         case .favourites:
             let filter = FavouriteFilter(favouritesText)
             return model.favourites.films.filter(filter.matches).map { .page(.init(source: .film($0.film))) } + items(model.favourites.torrents.filter(filter.matches))
+        case .upNext: return model.watch.upNext.map { .page(.init(source: .episode($0))) }
         case .popular: return model.popular.map { .page(.init(source: .film($0))) }
         case .upcoming: return model.upcoming.months.flatMap(\.films).map { .page(.init(source: .upcoming($0))) }
         case .discover: return model.discover.films.map { .page(.init(source: .film($0))) }
@@ -158,6 +160,7 @@ struct ContentView: View {
         return .init(order: { popupOrder }, current: { model.popups.top }, hasMore: {
             switch model.section {
             case .torrents: model.hasMore
+            case .upNext: model.watch.upNextHasMore
             case .popular: model.popularHasMore
             case .upcoming: model.upcoming.next != nil
             case .discover: model.discover.hasMore
@@ -166,6 +169,7 @@ struct ContentView: View {
         }, loading: {
             switch model.section {
             case .torrents: model.loading
+            case .upNext: model.watch.upNextLoading
             case .popular: model.popularLoading
             case .upcoming: model.upcomingLoading
             case .discover: model.discover.loading
@@ -174,6 +178,7 @@ struct ContentView: View {
         }, failed: {
             switch model.section {
             case .torrents: model.error != nil
+            case .upNext: model.watch.upNextError != nil
             case .popular: model.popularError != nil
             case .upcoming: model.upcomingError != nil
             case .discover: model.discover.error != nil
@@ -182,6 +187,7 @@ struct ContentView: View {
         }, load: {
             switch model.section {
             case .torrents: model.loadMore()
+            case .upNext: model.watch.loadMoreUpNext()
             case .popular: model.loadMorePopular()
             case .upcoming: model.loadMoreUpcoming()
             case .discover: model.discover.loadMore()

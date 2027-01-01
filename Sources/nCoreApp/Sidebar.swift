@@ -35,7 +35,10 @@ struct Sidebar: View {
                         }
                     }
                 }
-                Section { Label("Kedvencek", systemImage: "star").tag(AppModel.favouritesID) }
+                Section {
+                    Label("Kedvencek", systemImage: "star").tag(AppModel.favouritesID)
+                    Label("Folytatás", systemImage: "play.circle").tag(AppModel.upNextID)
+                }
                 Section("TMDB", isExpanded: $groups["tmdb"]) {
                     Label("Népszerű most", systemImage: "flame").tag(AppModel.popularID)
                     Label("Hamarosan", systemImage: "calendar").tag(AppModel.upcomingID)

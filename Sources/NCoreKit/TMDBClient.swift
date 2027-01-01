@@ -155,6 +155,19 @@ public actor TMDBClient {
         } catch TMDBError.missing { return nil }
     }
 
+    /// Egy sorozat évadai és az utolsó leadott része.
+    public func series(_ number: Int) async throws -> TMDB.SeriesInfo {
+        let data = try await response("series|\(number)", hours: 12) { TMDB.series(number, key: $0) } store: { try JSONEncoder().encode(TMDB.parseSeries($0)) }
+        return try JSONDecoder().decode(TMDB.SeriesInfo.self, from: data)
+    }
+
+    public func episodes(series: Int, season: Int) async throws -> [TMDB.EpisodeInfo] {
+        // A válaszban stáb és képek is vannak, csak a részek listáját tárolja.
+        struct List: Codable { var episodes: [TMDB.EpisodeInfo] }
+        let data = try await response("episodes|\(series)|\(season)", hours: 24) { TMDB.season(series, season, key: $0) } store: { try JSONEncoder().encode(List(episodes: TMDB.parseEpisodes($0, season: season))) }
+        return try JSONDecoder().decode(List.self, from: data).episodes
+    }
+
     /// A Felfedezés egy oldala. Sokféle szűrő és begépelt cím lehet, ezért ezek nem kerülnek a lemezre.
     public func discover(_ r: DiscoverRequest, page: Int, today: Day) async throws -> TMDB.FilmPage {
         guard let key else { throw TMDBError.noKey }

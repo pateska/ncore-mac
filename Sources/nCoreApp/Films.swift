@@ -51,7 +51,7 @@ struct FilmRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6)).onTapGesture(perform: open)
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4 * scale) {
-                    Headline(title: film.title, year: film.year).font(.system(size: 13 * scale, weight: .semibold)).lineLimit(2)
+                    Headline(title: film.title, year: film.year, seen: .film(film)).font(.system(size: 13 * scale, weight: .semibold)).lineLimit(2)
                     if !film.originalTitle.isEmpty, film.originalTitle != film.title {
                         Text(film.originalTitle).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -106,6 +106,7 @@ struct FilmTile: View {
                 if let status { FilmState(status: status) }
             }
         }
+        .overlay(alignment: .topLeading) { SeenMark(subject: .film(film), onCover: true).font(.system(size: 20 * min(max(scale, 1), 1.8))).allowsHitTesting(false) }
         // A borítón kívül, hogy a csillag kattintása ne nyissa meg a filmet.
         .overlay(alignment: .topTrailing) {
             FilmStar(film: film, onCover: true).font(.system(size: 14 * min(max(scale, 1), 1.8)))
