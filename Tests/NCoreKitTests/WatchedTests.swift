@@ -114,16 +114,41 @@ final class WatchedTests: XCTestCase {
         let today = Day(2027, 1, 1)
         func e(_ s: Int, _ n: Int, _ d: Day?) -> TMDB.EpisodeInfo { .init(season: s, number: n, name: "", aired: d) }
         let data = [1: [e(1, 1, Day(2026, 1, 1)), e(1, 2, Day(2026, 1, 8))], 2: [e(2, 1, Day(2026, 12, 31)), e(2, 2, Day(2027, 1, 7)), e(2, 3, nil)]]
-        func next(_ s: Int, _ n: Int) async throws -> Episode? { try await NextEpisode.find(after: Episode(s, n), seasons: [1, 2], today: today) { data[$0]! }.map { Episode($0.season, $0.number) } }
-        let a = try await next(1, 1), b = try await next(1, 2), c = try await next(2, 1)
-        XCTAssertEqual([a, b, c], [Episode(1, 2), Episode(2, 1), nil], "a még le nem adott rész nem számít")
+        func next(_ s: Int, _ n: Int, aired: Episode? = Episode(2, 1), coming: TMDB.EpisodeInfo? = nil, ended: Bool = false, seasons: [Int] = [1, 2]) async throws -> NextEpisode {
+            let info = TMDB.SeriesInfo(film: TMDB.Film(show), seasons: seasons, lastAired: aired, coming: coming, ended: ended)
+            return try await NextEpisode.find(after: Episode(s, n), in: info, today: today) { guard let d = data[$0] else { throw TMDBError.missing }; return d }
+        }
+        let soon = e(2, 2, Day(2027, 1, 7)), out = e(2, 2, today)
+        let a = [try await next(1, 1), try await next(1, 2), try await next(2, 1, coming: soon), try await next(2, 1), try await next(2, 1, ended: true)]
+        XCTAssertEqual(a, [.ready(data[1]![1]), .ready(data[2]![0]), .coming(soon), .waiting, .finished])
+        let b = [try await next(2, 1, coming: out), try await next(2, 1, coming: e(2, 2, nil)), try await next(3, 1, aired: Episode(3, 2), seasons: [3]), try await next(2, 1, aired: nil)]
+        XCTAssertEqual(b, [.ready(out), .waiting, .unknown, .waiting], "régi gyorsítótár, hiányzó dátum, hiányzó évad")
     }
 
     func testSeriesParsing() throws {
-        let s = try TMDB.parseSeries(Data(#"{"id":22,"name":"Távoli part","original_name":"Far","first_air_date":"2019-02-01","seasons":[{"season_number":0},{"season_number":2},{"season_number":1}],"last_episode_to_air":{"season_number":2,"episode_number":4}}"#.utf8))
+        let s = try TMDB.parseSeries(Data(#"{"id":22,"name":"Távoli part","original_name":"Far","first_air_date":"2019-02-01","seasons":[{"season_number":0},{"season_number":2},{"season_number":1}],"last_episode_to_air":{"season_number":2,"episode_number":4},"next_episode_to_air":{"season_number":2,"episode_number":5,"air_date":"2027-01-09"},"status":"Returning Series"}"#.utf8))
         XCTAssertEqual(s.seasons, [1, 2]); XCTAssertEqual(s.lastAired, Episode(2, 4)); XCTAssertTrue(s.film.series)
+        XCTAssertEqual(s.coming?.aired, Day(2027, 1, 9)); XCTAssertFalse(s.ended)
         let e = try TMDB.parseEpisodes(Data(#"{"episodes":[{"episode_number":1,"name":"Kezdet","air_date":"2019-02-01"},{"episode_number":2,"air_date":null}]}"#.utf8), season: 1)
         XCTAssertEqual(e.map(\.aired), [Day(2019, 2, 1), nil])
+    }
+
+    func testProgressSurvivesBadData() async throws {
+        let s = Server { c in
+            switch c.path {
+            case "/jf/Shows/NextUp": (#"{"Items":[{"Id":5},{"Id":"e1","Name":"X","SeriesName":"Távoli part","ParentIndexNumber":1,"IndexNumber":2,"SeriesId":"s1"}],"TotalRecordCount":2}"#, 200)
+            case "/jf/UserItems/Resume": ("", 404)
+            default: ("", 500)
+            }
+        }
+        let p = try await s.client().progress(user: "u")
+        XCTAssertEqual(p.next.map(\.series.title), ["Távoli part"], "a sorozatlista hibája és egy rossz elem sem tünteti el")
+        XCTAssertEqual(p.started, [])
+        var store = WatchedStore(directory: try folder())
+        try store.add([.init(ids: show, episode: Episode(1, 1), date: nil)], from: .jellyfin)
+        XCTAssertEqual(store.series.find(title: "távoli part")?.ids, show)
+        try store.add([.init(ids: MediaIDs(titles: ["Csak cím"]), episode: Episode(1, 1), date: nil)], from: .jellyfin)
+        XCTAssertEqual(store.series.entries.count, 2)
     }
 
     // MARK: Trakt

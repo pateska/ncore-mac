@@ -253,7 +253,7 @@ final class AppModel: ObservableObject {
             accountPending = true
             reload()
         case .favourites: clearDetails()
-        case .upNext: watch.sync(); watch.loadUpNext()
+        case .upNext: watch.sync(); watch.loadUpNext(fresh: true)
         case .popular: loadPopular(fresh: true)
         case .upcoming: loadUpcoming(fresh: true)
         case .discover: discover.refresh()

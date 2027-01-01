@@ -387,7 +387,7 @@ struct ReleasePageView<Controls: View>: View {
         case .upcoming(let u): filmHeading(u.film)
         case .episode(let u):
             FilmCover(film: u.searchFilm, height: 120).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
-            heading(u.title, nil, [u.episode.text, u.name].filter { !$0.isEmpty }.joined(separator: " – "), nil, SeenButton(ids: u.ids, episodes: [u.episode]))
+            heading(u.title, nil, [u.status, u.name].filter { !$0.isEmpty }.joined(separator: " – "), nil, u.isOut ? SeenButton(ids: u.ids, episodes: [u.episode]) : nil)
         }
     }
 

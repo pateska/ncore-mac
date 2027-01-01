@@ -1,5 +1,12 @@
 # Változások
 
+## 0.10.1 – 2027. január 1.
+
+- **Folytatás:** azok a sorozatok sem tűnnek el, amelyeknek minden eddigi részét láttad. Ha a következő rész dátuma ismert, a „Hamarosan folytatódik” csoportban látszanak, ha nem, a lap alján felsorolva. A befejezett és végignézett sorozatok kimaradnak.
+- A Jellyfinben félbehagyott részek is megjelennek, „Itt tartasz” felirattal.
+- Ha egy sorozat következő része nem állapítható meg, a lap kiírja az okát.
+- Egy hibás elem a Jellyfin válaszában nem akasztja meg a többi beolvasását.
+
 ## 0.10 – 2027. január 1.
 
 - **Részletek felugró ablakban:** az app ablakán belül, a lista fölött nyílnak meg, a lista közben a helyén marad. Esc vagy egy mellé kattintás bezárja, a fel és a le nyíl az előző vagy a következő elemre lép.

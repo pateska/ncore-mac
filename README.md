@@ -40,7 +40,7 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 - **Jellyfin:** az app beolvassa, mit néztél meg. Csak olvas, a Jellyfinben semmit nem módosít. A belépés gyors csatlakozással (Quick Connect) történik, jelszó csak akkor kell, ha a szerveren ez ki van kapcsolva.
 - **Trakt-előzmény:** a Trakt hivatalos exportja egyszer importálható, belépés nélkül.
 - **Megnéztem:** filmet és részt kézzel is megjelölhetsz, ez csak az appban látszik.
-- **Folytatás:** a sorozataid következő része. Rákattintva megkeresi az adott rész és az évad kiadásait az nCore-on. Azokhoz a részekhez, amelyek még nincsenek a Jellyfinedben, TMDB-kulcs is kell.
+- **Folytatás:** a sorozataid következő része, a félbehagyott részek, és külön csoportban az, ami csak később folytatódik. Rákattintva megkeresi az adott rész és az évad kiadásait az nCore-on. Azokhoz a részekhez, amelyek még nincsenek a Jellyfinedben, TMDB-kulcs is kell.
 
 **Feliratok** (saját SubDL-kulccsal)
 - Magyar és angol feliratok keresése filmekhez és sorozatokhoz a [SubDL](https://subdl.com)-en, gombnyomásra. A torrenthez jól illő feliratok jelölést kapnak.

@@ -7,13 +7,15 @@ final class WatchCenterTests: XCTestCase {
     /// A kitalált szerver állapota; a tesztek menet közben módosítják.
     private final class Fake: @unchecked Sendable {
         private let lock = NSLock()
-        private var _token: String?, _played = true, _status = 200, _quick = true, _approved = false, _log: [String] = [], _now = Date(timeIntervalSince1970: 1_800_000_000)
+        private var _token: String?, _played = true, _status = 200, _quick = true, _approved = false, _resume: String?, _info: [Int: TMDB.SeriesInfo] = [:], _log: [String] = [], _now = Date(timeIntervalSince1970: 1_800_000_000)
         private func g<T>(_ f: () -> T) -> T { lock.withLock(f) }
         var token: String? { get { g { _token } } set { g { _token = newValue } } }
         var played: Bool { get { g { _played } } set { g { _played = newValue } } }
         var status: Int { get { g { _status } } set { g { _status = newValue } } }
         var quick: Bool { get { g { _quick } } set { g { _quick = newValue } } }
         var approved: Bool { get { g { _approved } } set { g { _approved = newValue } } }
+        var resume: String? { get { g { _resume } } set { g { _resume = newValue } } }
+        var info: [Int: TMDB.SeriesInfo] { get { g { _info } } set { g { _info = newValue } } }
         var now: Date { get { g { _now } } set { g { _now = newValue } } }
         var log: [String] { get { g { _log } } set { g { _log = newValue } } }
 
@@ -30,6 +32,7 @@ final class WatchCenterTests: XCTestCase {
             case "/QuickConnect/Connect": #"{"Authenticated":\#(approved)}"#
             case "/Users/AuthenticateWithQuickConnect", "/Users/AuthenticateByName": #"{"AccessToken":"tk","User":{"Id":"u1","Name":"Minta"}}"#
             case "/Shows/NextUp": list([#"{"Id":"e9","Name":"Vihar","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2}"#])
+            case "/UserItems/Resume": list(resume.map { [$0] } ?? [])
             case "/Items" where q["includeItemTypes"] == "Series": list([#"{"Id":"s1","Name":"Távoli part","ProductionYear":2019,"ProviderIds":{"Tmdb":"22"}}"#])
             case "/Items" where q["ids"] != nil: list([film])
             case "/Items": list(played ? [film] : [])
@@ -48,7 +51,7 @@ final class WatchCenterTests: XCTestCase {
         return WatchCenter(directory: dir, defaults: UserDefaults(suiteName: name)!, outside: .init(
             transport: { fake.answer($0) }, readToken: { fake.token }, writeToken: { fake.token = $0; return true },
             find: { _ in TMDB.Film(MediaIDs(tmdb: 33, titles: ["Messzi fény"], year: 2018)) },
-            series: { n in fake.log.append("series \(n)"); return TMDB.SeriesInfo(film: TMDB.Film(MediaIDs(tmdb: n, titles: ["Sorozat \(n)"], year: 2018)), seasons: [1], lastAired: Episode(1, 3)) },
+            series: { n, _ in fake.log.append("series \(n)"); return fake.info[n] ?? TMDB.SeriesInfo(film: TMDB.Film(MediaIDs(tmdb: n, titles: ["Sorozat \(n)"], year: 2018)), seasons: [1], lastAired: Episode(1, 3)) },
             episodes: { n, s in fake.log.append("episodes \(n) \(s)"); return (1...4).map { .init(season: s, number: $0, name: "\($0). rész", aired: $0 < 4 ? Day(2020, 1, $0) : Day(2099, 1, 1)) } },
             now: { fake.now }, pollEvery: .milliseconds(5)))
     }
@@ -136,7 +139,7 @@ final class WatchCenterTests: XCTestCase {
         c.loadUpNext()
         try await until("lista") { c.upNextLoaded && !c.upNextLoading }
         XCTAssertEqual(c.upNext.map(\.episode), [Episode(1, 2), Episode(1, 2)])
-        XCTAssertEqual(c.upNext.map(\.name), ["Vihar", "2. rész"])
+        XCTAssertEqual(c.upNext.map(\.name), ["2. rész", "Vihar"], "a dátum nélküli a végén")
         // Az utolsó leadott rész után nincs mit folytatni, és évadot sem kér hozzá.
         _ = c.setSeen(true, other, [Episode(1, 3)])
         fake.log = []
@@ -153,6 +156,66 @@ final class WatchCenterTests: XCTestCase {
         try await until("elrejtve") { !c.upNextLoading }
         XCTAssertEqual(c.upNext, [])
         XCTAssertEqual(c.hidden.count, 1)
+    }
+
+    private func load(_ c: WatchCenter) async throws {
+        c.loadUpNext()
+        try await until("lista") { c.upNextLoaded && !c.upNextLoading }
+    }
+
+    /// A bejelentett hiba: a legutóbb nézett, naprakész sorozatok szó nélkül kimaradtak.
+    func testUpToDateSeriesStayVisible() async throws {
+        let c = try make()
+        c.useTMDB(true)
+        func info(_ n: Int, coming: Day? = nil, ended: Bool = false) -> TMDB.SeriesInfo {
+            .init(film: TMDB.Film(MediaIDs(tmdb: n, titles: ["Sorozat \(n)"], year: 2018)), seasons: [1], lastAired: Episode(1, 3),
+                  coming: coming.map { .init(season: 1, number: 4, name: "", aired: $0) }, ended: ended)
+        }
+        fake.info = [41: info(41, coming: Day(2030, 2, 3)), 42: info(42), 43: info(43, ended: true), 45: info(45, coming: Day(2030, 1, 3))]
+        for n in [41, 42, 43, 45] { _ = c.setSeen(true, MediaIDs(tmdb: n, titles: ["Sorozat \(n)"], year: 2018), [Episode(1, 3)]) }
+        _ = c.setSeen(true, MediaIDs(titles: ["Ismeretlen"], year: 2018), [Episode(1, 1)])
+        try await load(c)
+        XCTAssertEqual(c.upNext, [])
+        XCTAssertEqual(c.coming.map(\.title), ["Sorozat 45", "Sorozat 41"], "dátum szerint")
+        XCTAssertEqual(c.coming.first?.status, "S01E04 – 2030. január 3.")
+        XCTAssertEqual(c.waiting, ["Sorozat 42"])
+        XCTAssertEqual(c.unresolved, [.noID: ["Ismeretlen"]])
+        XCTAssertFalse(c.notes.contains { $0.contains("Sorozat 43") }, "a befejezett kimarad")
+        c.useTMDB(false)
+        try await load(c)
+        XCTAssertEqual(c.unresolved[.noKey]?.count, 5)
+    }
+
+    func testStartedEpisodeAndOrder() async throws {
+        let c = try await connected()
+        c.useTMDB(true)
+        _ = c.setSeen(true, other, [Episode(1, 1)])
+        // Most kezdett sorozat, még egyetlen befejezett rész nélkül.
+        fake.resume = #"{"Id":"r1","Name":"Kezdet","Type":"Episode","SeriesId":"s7","SeriesName":"Új sorozat","ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":false,"LastPlayedDate":"2030-01-01T10:00:00.0000000Z"}}"#
+        try await load(c)
+        XCTAssertEqual(c.upNext.map(\.ids.title), ["Új sorozat", "Messzi fény", "Távoli part"], "legutóbb nézett elöl, dátum nélküli a végén")
+        XCTAssertEqual(c.upNext.first?.status, "Itt tartasz: S01E01")
+    }
+
+    func testNextUpAgainstNewerHistory() async throws {
+        let c = try await connected()
+        c.useTMDB(true)
+        let s = MediaIDs(tmdb: 22)
+        fake.info = [22: .init(film: TMDB.Film(MediaIDs(tmdb: 22, titles: ["Távoli part"])), seasons: [1], lastAired: Episode(1, 3))]
+        // A Jellyfin az S01E02-nél tart, de máshol már az S01E03 is megvolt.
+        _ = c.setSeen(true, s, [Episode(1, 3)])
+        try await load(c)
+        XCTAssertEqual(c.upNext, [])
+        XCTAssertEqual(c.waiting, ["Távoli part"])
+    }
+
+    func testSyncRefreshesOpenPage() async throws {
+        let c = try await connected()
+        let before = (c.revision, c.syncs)
+        c.sync()
+        try await until("kész") { !c.syncing }
+        XCTAssertEqual(c.revision, before.0)
+        XCTAssertEqual(c.syncs, before.1 + 1, "változatlan megnézetteknél is újratölt a nyitott lap")
     }
 
     func testSeasonPack() async throws {

@@ -3,6 +3,8 @@ import NCoreKit
 
 /// Egy sorozat következő megnézendő része.
 struct UpNext: Identifiable, Equatable {
+    enum State: Equatable { case ready, started, coming(Day) }
+    var state = State.ready
     var ids: MediaIDs
     var episode: Episode
     var name: String
@@ -10,6 +12,14 @@ struct UpNext: Identifiable, Equatable {
     var film: TMDB.Film?
     var id: String { "sorozat:\(ids.imdb ?? ids.tmdb.map(String.init) ?? ids.title)" }
     var title: String { film?.title ?? ids.title }
+    var isOut: Bool { if case .coming = state { false } else { true } }
+    var status: String {
+        switch state {
+        case .ready: episode.text
+        case .started: "Itt tartasz: \(episode.code)"
+        case .coming(let d): "\(episode.code) – \(d.long)"
+        }
+    }
     /// A kiadások kereséséhez; TMDB-adat nélkül az azonosító és a cím is elég.
     var searchFilm: TMDB.Film { film ?? TMDB.Film(ids) }
 }
@@ -32,7 +42,7 @@ final class WatchCenter: ObservableObject {
         var readToken: @Sendable () -> String? = { Keychain.read(.jellyfin) }
         var writeToken: @Sendable (String?) -> Bool = { Keychain.write($0, to: .jellyfin) }
         var find: @Sendable (String) async throws -> TMDB.Film? = { try await Services.tmdb.film(imdbID: $0) }
-        var series: @Sendable (Int) async throws -> TMDB.SeriesInfo = { try await Services.tmdb.series($0) }
+        var series: @Sendable (Int, Bool) async throws -> TMDB.SeriesInfo = { try await Services.tmdb.series($0, fresh: $1) }
         var episodes: @Sendable (Int, Int) async throws -> [TMDB.EpisodeInfo] = { try await Services.tmdb.episodes(series: $0, season: $1) }
         var now: @Sendable () -> Date = { Date() }
         var pollEvery: Duration = .seconds(3)
@@ -52,6 +62,14 @@ final class WatchCenter: ObservableObject {
     @Published private(set) var loginError: String?
 
     @Published private(set) var upNext: [UpNext] = []
+    /// Ahol mindent látott, de a következő rész dátuma már ismert.
+    @Published private(set) var coming: [UpNext] = []
+    /// Ahol mindent látott, és még nincs dátum.
+    @Published private(set) var waiting: [String] = []
+    /// Amit nem sikerült megállapítani, okonként a sorozatok címével.
+    @Published private(set) var unresolved: [Unresolved: [String]] = [:]
+    /// Minden sikeres frissítés után nő, mert a félbehagyott részek a megnézettek nélkül is változnak.
+    @Published private(set) var syncs = 0
     @Published private(set) var upNextLoading = false
     @Published private(set) var upNextError: String?
     @Published private(set) var upNextHasMore = false
@@ -74,6 +92,8 @@ final class WatchCenter: ObservableObject {
     private var packsAsked: Set<String> = []
     private var airedDay: Day?
     private var tmdbIDs: [String: Int] = [:]
+    /// A legutóbbi frissítés eredménye hibakereséshez; cím, név és kulcs nincs benne.
+    static let resultKey = "jellyfinLastResult"
     static let sessionKey = "jellyfinSession", deviceKey = "jellyfinDevice", interval: TimeInterval = 15 * 60
     static let batch = 24
 
@@ -236,15 +256,25 @@ final class WatchCenter: ObservableObject {
                 try next.add(events, from: .jellyfin)
                 if let state { try next.drop(unplayed: state.unplayed, played: state.played.union(events.compactMap(\.item))) }
                 if next != store { store = next; revision += 1 }
+                syncs += 1
+                defaults.set("ok: \(events.filter { $0.episode == nil }.count) film, \(events.filter { $0.episode != nil }.count) rész", forKey: Self.resultKey)
                 syncError = nil
                 lastSync = outside.now()
             } catch {
                 guard !Task.isCancelled else { return }
                 if error as? JellyfinError == .unauthorized { needsReconnect = true }
                 syncError = error.localizedDescription
+                defaults.set("hiba: \(Self.kind(error))", forKey: Self.resultKey)
             }
             syncing = false
         }
+    }
+
+    /// Az átirányítás címe nem kerül bele.
+    private static func kind(_ e: Error) -> String {
+        guard let e = e as? JellyfinError else { return "mentés" }
+        if case .redirected = e { return "átirányítás" }
+        return "\(e)"
     }
 
     // MARK: Jelölések
@@ -269,7 +299,7 @@ final class WatchCenter: ObservableObject {
 
     func hide(_ hidden: Bool, _ ids: MediaIDs) -> String? {
         let error = edit { try $0.hide(hidden, ids) }
-        if hidden, error == nil { upNext.removeAll { $0.ids == ids } }
+        if hidden, error == nil { upNext.removeAll { $0.ids == ids }; coming.removeAll { $0.ids == ids } }
         return error
     }
 
@@ -332,95 +362,145 @@ final class WatchCenter: ObservableObject {
 
     // MARK: Folytatás
 
-    private struct Candidate { var ids: MediaIDs; var highest: Episode?; var jellyfin: JellyfinClient.Next? }
+    enum Unresolved: Hashable, CaseIterable {
+        case noKey, noID, noData
+        func text(_ titles: [String]) -> String {
+            switch self {
+            case .noKey: "\(titles.count) sorozat következő részéhez TMDB-kulcs kell (Beállítások > TMDB): \(WatchCenter.list(titles))"
+            case .noID: "A TMDB-n nem azonosítható, ezért nem tudom a következő részt: \(WatchCenter.list(titles))"
+            case .noData: "A TMDB-n hiányzik a következő rész adata: \(WatchCenter.list(titles))"
+            }
+        }
+    }
+
+    nonisolated static func list(_ titles: [String]) -> String { titles.prefix(12).joined(separator: ", ") + (titles.count > 12 ? " és még \(titles.count - 12)" : "") }
+
+    /// Magyarázat ahhoz, ami nem kapott csempét.
+    var notes: [String] {
+        (waiting.isEmpty ? [] : ["Naprakész vagy, a folytatás dátuma még nem ismert: \(Self.list(waiting))"])
+            + Unresolved.allCases.compactMap { k in unresolved[k].map(k.text) }
+    }
+
+    private struct Candidate { var ids: MediaIDs; var highest: Episode?; var jellyfin: JellyfinClient.Next?; var started = false; var date: Date }
+    private enum Outcome { case ready(UpNext), coming(UpNext), waiting(String), finished, unresolved(Unresolved, String) }
 
     var hidden: [WatchedSeries] { store.series.entries.filter(\.hidden).sorted { $0.ids.title < $1.ids.title } }
     /// Van-e miből folytatni.
     var hasSource: Bool { session != nil || store.series.entries.contains { $0.highest != nil } }
-    var lacksTMDB: Bool { !usesTMDB }
 
     /// Csak a lap megnyitásakor fut. A régi lista addig látszik, amíg az új el nem készül.
-    func loadUpNext() {
+    func loadUpNext(fresh: Bool = false) {
         upNextTask?.cancel()
         upNextLoading = true
         upNextError = nil
         upNextTask = Task {
-            var next: [JellyfinClient.Next] = [], note: String?
+            var next: [JellyfinClient.Next] = [], started: [JellyfinClient.Next] = [], note: String?
             if let session, let token, !needsReconnect {
-                do { next = try await client(session.address, token: token).nextUp(user: session.userID) } catch {
+                do { (next, started) = try await client(session.address, token: token).progress(user: session.userID) } catch {
                     guard !Task.isCancelled else { return }
                     if error as? JellyfinError == .unauthorized { needsReconnect = true }
                     note = error.localizedDescription
                 }
             }
             guard !Task.isCancelled else { return }
-            queue = candidates(next)
-            await loadBatch(replacing: true, note)
+            queue = candidates(next, started)
+            await loadBatch(replacing: true, fresh: fresh, note)
         }
     }
 
     func loadMoreUpNext() {
         guard !upNextLoading, upNextHasMore else { return }
         upNextLoading = true
-        upNextTask = Task { await loadBatch(replacing: false, nil) }
+        upNextTask = Task { await loadBatch(replacing: false, fresh: false, nil) }
     }
 
-    /// A legutóbb nézett sorozat van elöl.
-    private func candidates(_ next: [JellyfinClient.Next]) -> [Candidate] {
-        var rest = next
-        let known = store.series.entries.filter { $0.highest != nil }.sorted { $0.latest > $1.latest }.compactMap { s -> Candidate? in
-            let i = rest.firstIndex { store.series.find($0.series)?.ids == s.ids }
-            let n = i.map { rest.remove(at: $0) }
-            return s.hidden ? nil : Candidate(ids: s.ids, highest: s.highest, jellyfin: n.flatMap { s[$0.episode]?.isSeen == true ? nil : $0 })
+    /// Egy sorozat csak egyszer szerepel, a legutóbb nézett van elöl, a dátum nélküliek a végén.
+    private func candidates(_ next: [JellyfinClient.Next], _ started: [JellyfinClient.Next]) -> [Candidate] {
+        func entry(_ ids: MediaIDs) -> WatchedSeries? { store.series.find(ids) ?? (ids.hasID ? nil : store.series.find(title: ids.title)) }
+        var all: [Candidate] = [], index: [String: Int] = [:]
+        func key(_ ids: MediaIDs) -> String { ids.imdb ?? ids.tmdb.map { "tmdb\($0)" } ?? "\(ids.title)|\(ids.year ?? 0)" }
+        for s in store.series.entries where s.highest != nil && !s.hidden {
+            index[key(s.ids)] = all.count
+            all.append(Candidate(ids: s.ids, highest: s.highest, date: s.latest))
         }
-        // Elkezdett, de még egyetlen részig sem megnézett sorozatok.
-        return rest.filter { store.series.find($0.series)?.hidden != true }.map { Candidate(ids: $0.series, highest: nil, jellyfin: $0) } + known
+        for (n, isStarted) in started.map({ ($0, true) }) + next.map({ ($0, false) }) {
+            let s = entry(n.series), ids = s?.ids ?? n.series
+            guard s?.hidden != true, s?[n.episode]?.isSeen != true else { continue }
+            guard let i = index[key(ids)] else {
+                index[key(ids)] = all.count
+                all.append(Candidate(ids: ids, jellyfin: n, started: isStarted, date: n.played ?? WatchMark.unknownDate))
+                continue
+            }
+            guard all[i].jellyfin == nil else { continue }
+            // Egy korábbi, kihagyott rész csak akkor számít, ha a Jellyfinben nézte utoljára a sorozatot.
+            let isNewer = isStarted ? (n.played ?? WatchMark.unknownDate) >= (s?.latest ?? WatchMark.unknownDate) : s?.jellyfinIsNewest == true
+            guard all[i].highest.map({ n.episode > $0 }) ?? true || isNewer else { continue }
+            (all[i].jellyfin, all[i].started) = (n, isStarted)
+            if isStarted, let d = n.played { all[i].date = max(all[i].date, d) }
+        }
+        return all.enumerated().sorted { ($1.element.date, $0.offset) < ($0.element.date, $1.offset) }.map(\.element)
     }
 
-    private func loadBatch(replacing: Bool, _ note: String?) async {
-        var found: [UpNext] = [], failed = false
+    private func loadBatch(replacing: Bool, fresh: Bool, _ note: String?) async {
+        var ready: [UpNext] = [], later: [UpNext] = [], idle: [String] = [], open: [Unresolved: [String]] = [:], failed: [String] = []
         // Lezárt sorozatokból sok lehet, ezért egy körben legfeljebb hatvanat néz meg.
         var examined = 0
-        while !queue.isEmpty, found.count < Self.batch, examined < 60 {
+        while !queue.isEmpty, ready.count < Self.batch, examined < 60 {
             let part = Array(queue.prefix(3))
             queue.removeFirst(part.count)
             examined += part.count
-            let results = await withTaskGroup(of: (Int, Result<UpNext?, Error>).self) { group in
+            let results = await withTaskGroup(of: (Int, Result<Outcome, Error>).self) { group in
                 for (i, c) in part.enumerated() {
-                    group.addTask { do { return (i, .success(try await self.resolve(c))) } catch { return (i, .failure(error)) } }
+                    group.addTask { do { return (i, .success(try await self.resolve(c, fresh: fresh))) } catch { return (i, .failure(error)) } }
                 }
-                var out: [(Int, Result<UpNext?, Error>)] = []
+                var out: [(Int, Result<Outcome, Error>)] = []
                 for await r in group { out.append(r) }
-                return out.sorted { $0.0 < $1.0 }.map(\.1)
+                return out.sorted { $0.0 < $1.0 }
             }
             guard !Task.isCancelled else { return }
-            for r in results {
+            for (i, r) in results {
                 switch r {
-                case .success(let u): if let u { found.append(u) }
-                case .failure: failed = true
+                case .success(.ready(let u)): ready.append(u)
+                case .success(.coming(let u)): later.append(u)
+                case .success(.waiting(let t)): idle.append(t)
+                case .success(.finished): break
+                case .success(.unresolved(let why, let t)): open[why, default: []].append(t)
+                case .failure: failed.append(part[i].ids.title)
                 }
             }
         }
-        upNext = (replacing ? [] : upNext) + found
+        if replacing { (upNext, coming, waiting, unresolved) = ([], [], [], [:]) }
+        upNext += ready
+        coming = (coming + later).sorted { Self.day($0) < Self.day($1) }
+        waiting += idle
+        unresolved.merge(open) { $0 + $1 }
         upNextHasMore = !queue.isEmpty
-        upNextError = note ?? (failed ? "Néhány sorozat következő részét most nem sikerült lekérni." : nil)
+        upNextError = note ?? (failed.isEmpty ? nil : "Ezek következő részét most nem sikerült lekérni: \(Self.list(failed))")
         upNextLoading = false
         upNextLoaded = true
     }
 
-    private func resolve(_ c: Candidate) async throws -> UpNext? {
+    private static func day(_ u: UpNext) -> Day { if case .coming(let d) = u.state { d } else { Day(0, 1, 1) } }
+
+    private func resolve(_ c: Candidate, fresh: Bool) async throws -> Outcome {
         if let n = c.jellyfin {
             // Borító nélkül is hasznos, ezért a TMDB hibája itt nem számít.
-            let film: TMDB.Film? = usesTMDB ? await { guard let id = try? await findTMDB(c.ids) else { return nil }; return try? await outside.series(id).film }() : nil
-            return UpNext(ids: c.ids, episode: n.episode, name: n.name, film: film)
+            let film: TMDB.Film? = usesTMDB ? await { guard let id = try? await findTMDB(c.ids) else { return nil }; return try? await outside.series(id, false).film }() : nil
+            return .ready(UpNext(state: c.started ? .started : .ready, ids: c.ids, episode: n.episode, name: n.name, film: film))
         }
-        guard usesTMDB, let last = c.highest, let id = try await findTMDB(c.ids) else { return nil }
-        do {
-            let info = try await outside.series(id)
-            if let aired = info.lastAired, aired <= last { return nil }
-            let load = outside.episodes
-            guard let e = try await NextEpisode.find(after: last, seasons: info.seasons, today: Day(outside.now()), load: { try await load(id, $0) }) else { return nil }
-            return UpNext(ids: c.ids, episode: Episode(e.season, e.number), name: e.name, film: info.film)
-        } catch TMDBError.missing { return nil }
+        guard let last = c.highest else { return .finished }
+        guard usesTMDB else { return .unresolved(.noKey, c.ids.title) }
+        guard let id = try await findTMDB(c.ids) else { return .unresolved(.noID, c.ids.title) }
+        let info: TMDB.SeriesInfo
+        do { info = try await outside.series(id, fresh) } catch TMDBError.missing { return .unresolved(.noData, c.ids.title) }
+        let load = outside.episodes
+        func item(_ e: TMDB.EpisodeInfo, _ state: UpNext.State) -> UpNext { UpNext(state: state, ids: c.ids, episode: Episode(e.season, e.number), name: e.name, film: info.film) }
+        switch try await NextEpisode.find(after: last, in: info, today: Day(outside.now()), load: { try await load(id, $0) }) {
+        case .ready(let e): return .ready(item(e, .ready))
+        case .coming(let e): return .coming(item(e, .coming(e.aired ?? Day(outside.now()))))
+        case .waiting: return .waiting(info.film.title)
+        case .finished: return .finished
+        case .unknown: return .unresolved(.noData, info.film.title)
+        }
     }
 }

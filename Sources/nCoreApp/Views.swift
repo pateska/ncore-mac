@@ -147,7 +147,7 @@ struct ContentView: View {
         case .favourites:
             let filter = FavouriteFilter(favouritesText)
             return model.favourites.films.filter(filter.matches).map { .page(.init(source: .film($0.film))) } + items(model.favourites.torrents.filter(filter.matches))
-        case .upNext: return model.watch.upNext.map { .page(.init(source: .episode($0))) }
+        case .upNext: return (model.watch.upNext + model.watch.coming).map { .page(.init(source: .episode($0))) }
         case .popular: return model.popular.map { .page(.init(source: .film($0))) }
         case .upcoming: return model.upcoming.months.flatMap(\.films).map { .page(.init(source: .upcoming($0))) }
         case .discover: return model.discover.films.map { .page(.init(source: .film($0))) }

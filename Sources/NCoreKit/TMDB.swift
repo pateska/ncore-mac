@@ -137,6 +137,10 @@ public enum TMDB {
         public var seasons: [Int]
         /// Az utolsó leadott rész.
         public var lastAired: Episode?
+        /// A következő bejelentett rész.
+        public var coming: EpisodeInfo?
+        /// Véget ért vagy elkaszálták.
+        public var ended = false
     }
 
     public struct EpisodeInfo: Codable, Equatable, Sendable {
@@ -153,13 +157,15 @@ public enum TMDB {
     static func parseSeries(_ data: Data) throws -> SeriesInfo {
         struct Raw: Decodable {
             struct Season: Decodable { var season_number: Int? }
-            struct Last: Decodable { var season_number: Int?; var episode_number: Int? }
-            var seasons: [Season]?, last_episode_to_air: Last?
+            struct Last: Decodable { var season_number: Int?; var episode_number: Int?; var name: String?; var air_date: String? }
+            var seasons: [Season]?, last_episode_to_air: Last?, next_episode_to_air: Last?, status: String?
         }
         let r = try JSONDecoder().decode(Raw.self, from: data)
         guard let film = try parseFilm(data, series: true) else { throw TMDBError.missing }
         let last = r.last_episode_to_air.flatMap { l in l.season_number.flatMap { s in l.episode_number.map { Episode(s, $0) } } }
-        return SeriesInfo(film: film, seasons: (r.seasons ?? []).compactMap(\.season_number).filter { $0 > 0 }.sorted(), lastAired: last)
+        return SeriesInfo(film: film, seasons: (r.seasons ?? []).compactMap(\.season_number).filter { $0 > 0 }.sorted(), lastAired: last,
+                          coming: r.next_episode_to_air.flatMap { n in n.season_number.flatMap { s in n.episode_number.map { EpisodeInfo(season: s, number: $0, name: n.name ?? "", aired: n.air_date.flatMap { Day($0) }) } } },
+                          ended: ["Ended", "Canceled"].contains(r.status ?? ""))
     }
 
     static func parseEpisodes(_ data: Data, season: Int) throws -> [EpisodeInfo] {

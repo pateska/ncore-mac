@@ -23,11 +23,13 @@ public struct MediaIDs: Codable, Equatable, Sendable {
     public init(_ f: TMDB.Film, imdbID: String? = nil) { self.init(imdb: imdbID, tmdb: f.number, titles: [f.title, f.originalTitle], year: f.year) }
 
     /// Azonosító vagy cím és év nélkül később semmivel nem lehetne összepárosítani.
-    public var isKnown: Bool { hasID || !keys.isEmpty }
-    var hasID: Bool { imdb != nil || tmdb != nil }
+    public var isKnown: Bool { hasID || (year != nil && !keys.isEmpty) }
+    /// Sorozatnál a cím is elég, hogy egy hiányos adatú se tűnjön el.
+    var isKnownSeries: Bool { hasID || !keys.isEmpty }
+    public var hasID: Bool { imdb != nil || tmdb != nil }
     var keys: Set<String> {
-        guard let year else { return [] }
-        return Set(titles.map(Grouping.titleKey).filter { !$0.isEmpty }.map { "\($0)|\(year)" })
+        // Év nélküli cím csak egy másik év nélkülivel egyezhet.
+        Set(titles.map(Grouping.titleKey).filter { !$0.isEmpty }.map { "\($0)|\(year.map(String.init) ?? "?")" })
     }
     func conflicts(with o: MediaIDs) -> Bool { (imdb != nil && o.imdb != nil && imdb != o.imdb) || (tmdb != nil && o.tmdb != nil && tmdb != o.tmdb) }
 
@@ -98,6 +100,7 @@ public struct Episode: Hashable, Comparable, Codable, Sendable {
 public protocol WatchedEntry: Codable, Equatable, Sendable {
     var ids: MediaIDs { get set }
     init(ids: MediaIDs)
+    static func accepts(_ ids: MediaIDs) -> Bool
     mutating func merge(_ other: Self)
 }
 
@@ -109,6 +112,7 @@ public struct WatchedFilm: WatchedEntry {
         ids.fill(from: o.ids)
         mark.merge(o.mark)
     }
+    public static func accepts(_ ids: MediaIDs) -> Bool { ids.isKnown }
 }
 
 public struct WatchedSeries: WatchedEntry {
@@ -119,6 +123,8 @@ public struct WatchedSeries: WatchedEntry {
     public var hidden = false
     public init(ids: MediaIDs) { self.ids = ids }
 
+    public static func accepts(_ ids: MediaIDs) -> Bool { ids.isKnownSeries }
+
     public subscript(_ e: Episode) -> WatchMark? {
         get { episodes[e.key] }
         set { episodes[e.key] = newValue?.isEmpty == true ? nil : newValue }
@@ -127,6 +133,8 @@ public struct WatchedSeries: WatchedEntry {
     /// A legkésőbbi megnézett rész; a különkiadások (0. évad) nem számítanak.
     public var highest: Episode? { seen.filter { $0.season > 0 }.max() }
     public var latest: Date { episodes.values.filter(\.isSeen).compactMap(\.latest).max() ?? WatchMark.unknownDate }
+    /// A Jellyfinben látott utolsó lejátszás legalább olyan friss-e, mint a többi forrásé.
+    public var jellyfinIsNewest: Bool { episodes.values.compactMap { $0[.jellyfin] }.max().map { $0 >= latest } ?? false }
 
     public mutating func merge(_ o: WatchedSeries) {
         ids.fill(from: o.ids)
@@ -145,6 +153,12 @@ public struct WatchedTable<Entry: WatchedEntry>: Equatable, Sendable {
 
     public func find(_ ids: MediaIDs) -> Entry? { index(ids).map { entries[$0] } }
 
+    /// Ha csak a cím ismert: pontosan egy ilyen című bejegyzés.
+    public func find(title: String) -> Entry? {
+        let key = Grouping.titleKey(title), hits = entries.filter { $0.ids.titles.contains { Grouping.titleKey($0) == key } }
+        return key.isEmpty || hits.count != 1 ? nil : hits[0]
+    }
+
     private func index(_ ids: MediaIDs) -> Int? {
         if let i = ids.imdb.flatMap({ imdb[$0] }) ?? ids.tmdb.flatMap({ tmdb[$0] }) { return i }
         let hits = ids.keys.reduce(into: Set<Int>()) { $0.formUnion(titles[$1] ?? []) }
@@ -155,7 +169,7 @@ public struct WatchedTable<Entry: WatchedEntry>: Equatable, Sendable {
 
     /// Megkeresi vagy felveszi. Ha az azonosítók két meglévőt kötnek össze, azok egyesülnek.
     mutating func update(_ ids: MediaIDs, _ change: (inout Entry) -> Void) {
-        guard ids.isKnown else { return }
+        guard Entry.accepts(ids) else { return }
         if let a = ids.imdb.flatMap({ imdb[$0] }), let b = ids.tmdb.flatMap({ tmdb[$0] }), a != b, !entries[a].ids.conflicts(with: entries[b].ids) {
             entries[a].merge(entries[b])
             entries.remove(at: b)
@@ -352,14 +366,33 @@ public enum WatchTarget: Equatable, Sendable {
     }
 }
 
-/// A következő megnézendő rész kiszámítása a TMDB évadadataiból.
-public enum NextEpisode {
-    /// Az első leadott rész a legkésőbbi megnézett után, vagy nil, ha nincs ilyen.
-    public static func find(after last: Episode, seasons: [Int], today: Day, load: (Int) async throws -> [TMDB.EpisodeInfo]) async throws -> TMDB.EpisodeInfo? {
-        for s in seasons.sorted() where s >= last.season {
-            let aired = try await load(s).filter { ($0.aired.map { $0 <= today } ?? false) && Episode(s, $0.number) > last }
-            if let next = aired.min(by: { $0.number < $1.number }) { return next }
+/// A következő megnézendő rész kiszámítása a TMDB adataiból.
+public enum NextEpisode: Equatable, Sendable {
+    /// Már leadták.
+    case ready(TMDB.EpisodeInfo)
+    /// Mindent látott, de a következő rész dátuma ismert.
+    case coming(TMDB.EpisodeInfo)
+    /// Mindent látott, a folytatás dátuma még nem ismert.
+    case waiting
+    /// Mindent látott, és a sorozat véget ért.
+    case finished
+    /// Van újabb rész, de a TMDB-ről hiányzik az adata.
+    case unknown
+
+    public static func find(after last: Episode, in info: TMDB.SeriesInfo, today: Day, load: (Int) async throws -> [TMDB.EpisodeInfo]) async throws -> NextEpisode {
+        let coming = info.coming.flatMap { Episode($0.season, $0.number) > last ? $0 : nil }
+        // A tárolt válasz óta a bejelentett rész is megjelenhetett.
+        let isOut = coming?.aired.map { $0 <= today } ?? false
+        if isOut || info.lastAired.map({ $0 > last }) ?? true {
+            for s in info.seasons where s >= last.season {
+                let aired: [TMDB.EpisodeInfo]
+                do { aired = try await load(s).filter { ($0.aired.map { $0 <= today } ?? false) && Episode(s, $0.number) > last } } catch TMDBError.missing { continue }
+                if let next = aired.min(by: { $0.number < $1.number }) { return .ready(next) }
+            }
+            if isOut, let coming { return .ready(coming) }
+            if info.lastAired != nil { return .unknown }
         }
-        return nil
+        if let coming, coming.aired != nil { return .coming(coming) }
+        return info.ended ? .finished : .waiting
     }
 }

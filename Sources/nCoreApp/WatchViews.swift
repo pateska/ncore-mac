@@ -86,7 +86,7 @@ struct UpNextView: View {
     var body: some View {
         content.frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottomTrailing) { if !center.hidden.isEmpty { hiddenMenu.padding(14) } }
-            .task(id: "\(center.revision)|\(model.hasTMDBKey)") { center.loadUpNext() }
+            .task(id: "\(center.revision)|\(center.syncs)|\(model.hasTMDBKey)") { center.loadUpNext() }
     }
 
     @ViewBuilder private var content: some View {
@@ -96,7 +96,7 @@ struct UpNextView: View {
             } description: {
                 Text("Csatlakoztasd a Jellyfint, vagy importáld a Trakt-előzményedet a Beállítások Megnézettek lapján.")
             } actions: { SettingsLink { Text("Beállítások megnyitása") } }
-        } else if center.upNext.isEmpty {
+        } else if center.upNext.isEmpty, center.coming.isEmpty {
             if center.upNextLoading || !center.upNextLoaded { ProgressView() } else if let error = center.upNextError {
                 ContentUnavailableView {
                     Label("A lista most nem tölthető be", systemImage: "exclamationmark.triangle")
@@ -105,11 +105,20 @@ struct UpNextView: View {
                 ContentUnavailableView {
                     Label("Nincs következő rész", systemImage: "checkmark.circle")
                 } description: {
-                    Text(center.lacksTMDB ? "TMDB-kulccsal azokat a részeket is megtalálom, amelyek még nincsenek a Jellyfinedben." : "Mindent megnéztél, ami eddig megjelent.")
+                    Text(center.notes.isEmpty ? "Mindent megnéztél, ami eddig megjelent." : center.notes.joined(separator: "\n\n"))
                 } actions: { if center.upNextHasMore { Button("Továbbiak keresése") { center.loadMoreUpNext() } } }
             }
         } else {
-            CoverGrid { width in GridSection(items: center.upNext) { UpNextTile(item: $0, width: width) } } footer: {
+            CoverGrid { width in
+                GridSection(items: center.upNext) { UpNextTile(item: $0, width: width) }
+                if !center.coming.isEmpty {
+                    GridSection(items: center.coming, header: SectionHeading(title: "Hamarosan folytatódik", note: nil, grid: true)) { UpNextTile(item: $0, width: width) }
+                }
+            } footer: {
+                if !center.upNextLoading, !center.notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) { ForEach(center.notes, id: \.self) { Text($0) } }
+                        .foregroundStyle(.secondary).frame(maxWidth: 640, alignment: .leading).padding()
+                }
                 if center.upNextLoading { ProgressView().padding() } else if let error = center.upNextError {
                     HStack { Text(error).foregroundStyle(.secondary); Button("Újra") { center.loadUpNext() } }.padding()
                 } else if center.upNextHasMore { Button("Továbbiak") { center.loadMoreUpNext() }.padding() }
@@ -141,12 +150,12 @@ private struct UpNextTile: View {
             FilmCover(film: item.searchFilm, height: width * 1.5)
         } info: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.episode.text).fontWeight(.medium)
+                Text(item.status).fontWeight(.medium)
                 if !item.name.isEmpty { Text(item.name).foregroundStyle(.secondary) }
             }
         }
         .contextMenu {
-            Button("Megnéztem ezt a részt") { if let text = model.watch.setSeen(true, item.ids, [item.episode]) { model.notice = text } }
+            if item.isOut { Button("Megnéztem ezt a részt") { if let text = model.watch.setSeen(true, item.ids, [item.episode]) { model.notice = text } } }
             Button("Elrejtés a Folytatásból") { model.notice = model.watch.hide(true, item.ids) ?? "\(item.title) elrejtve. A lap jobb alsó sarkában állítható vissza." }
         }
     }
@@ -261,6 +270,7 @@ private struct JellyfinSection: View {
             } else if let at = center.lastSync {
                 let n = center.store.count(.jellyfin)
                 Text("\(n.films) film és \(n.episodes) rész, frissítve: \(at.formatted(date: .omitted, time: .shortened))")
+                if n.films + n.episodes == 0 { Text("Ennél a felhasználónál a Jellyfin egyetlen megnézett filmet vagy részt sem tart nyilván. Ellenőrizd, hogy az Infuse is ezzel a felhasználóval van-e belépve.") }
             }
         }
         .confirmationDialog("Leválasztod a Jellyfint?", isPresented: $asksDisconnect) {

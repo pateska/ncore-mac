@@ -71,6 +71,7 @@ public struct JellyfinClient: Sendable {
         public var series: MediaIDs
         public var episode: Episode
         public var name: String
+        public var played: Date?
     }
 
     let address: URL
@@ -153,7 +154,16 @@ public struct JellyfinClient: Sendable {
             return (b > a && b - a < 50 ? a...b : a...a).map { Episode(s, $0) }
         }
     }
-    private struct Page: Decodable { var Items: [Item]; var TotalRecordCount: Int? }
+    private struct Page: Decodable {
+        /// Egy hibás elem ne vigye magával az egész oldalt.
+        struct Lossy: Decodable {
+            let item: Item?
+            init(from d: Decoder) { item = try? Item(from: d) }
+        }
+        var Items: [Lossy]
+        var TotalRecordCount: Int?
+        var items: [Item] { Items.compactMap(\.item) }
+    }
 
     /// Minden megnézett film és rész. Csak akkor tér vissza, ha az összes oldal megjött.
     public func watched(user: String) async throws -> [WatchEvent] {
@@ -167,7 +177,7 @@ public struct JellyfinClient: Sendable {
             guard i.`Type` == "Episode" else { return [] }
             // A rész saját azonosítói nem a sorozatéi.
             let ids = i.SeriesId.flatMap { series[$0] } ?? MediaIDs(titles: [i.SeriesName ?? ""])
-            return !ids.isKnown ? [] : i.episodes.map { WatchEvent(ids: ids, episode: $0, date: date, item: i.Id) }
+            return !ids.isKnownSeries ? [] : i.episodes.map { WatchEvent(ids: ids, episode: $0, date: date, item: i.Id) }
         }
     }
 
@@ -182,7 +192,7 @@ public struct JellyfinClient: Sendable {
         for start in stride(from: 0, to: items.count, by: 60) {
             let part = items[start..<min(start + 60, items.count)]
             let page: Page = try decode(try await send("Items", [("userId", user), ("ids", part.joined(separator: ",")), ("enableImages", "false"), ("enableUserData", "true")]))
-            for i in page.Items where part.contains(i.Id) {
+            for i in page.items where part.contains(i.Id) {
                 switch i.UserData?.Played {
                 case true?: played.insert(i.Id)
                 case false?: unplayed.insert(i.Id)
@@ -193,22 +203,32 @@ public struct JellyfinClient: Sendable {
         return (played, unplayed)
     }
 
-    public func nextUp(user: String) async throws -> [Next] {
-        let items = try await pages("Shows/NextUp", [("userId", user), ("enableResumable", "true"), ("fields", "ProviderIds"), ("enableImages", "false")])
-        guard !items.isEmpty else { return [] }
-        let series = try await self.series(user)
-        return items.compactMap { i in
-            guard let e = i.episodes.first else { return nil }
-            let ids = i.SeriesId.flatMap { series[$0] } ?? MediaIDs(titles: [i.SeriesName ?? ""])
-            return !ids.isKnown ? nil : Next(series: ids, episode: e, name: i.Name ?? "")
+    /// A könyvtár következő részei, és amelyik részt félbehagyta.
+    public func progress(user: String) async throws -> (next: [Next], started: [Next]) {
+        let base = [("userId", user), ("fields", "ProviderIds"), ("enableImages", "false"), ("enableUserData", "true")]
+        let next = try await pages("Shows/NextUp", base + [("enableResumable", "true")])
+        let started: [Item]
+        // A régebbi szervereken nincs ilyen lekérés.
+        do { started = try await pages("UserItems/Resume", base + [("mediaTypes", "Video"), ("includeItemTypes", "Episode")]) } catch JellyfinError.failed(404) { started = [] }
+        guard !next.isEmpty || !started.isEmpty else { return ([], []) }
+        // Azonosítók nélkül, cím szerint is jobb, mint ha kimaradna a sorozat.
+        let series: [String: MediaIDs]
+        do { series = try await self.series(user) } catch JellyfinError.unauthorized { throw JellyfinError.unauthorized } catch is CancellationError { throw CancellationError() } catch { series = [:] }
+        func convert(_ items: [Item]) -> [Next] {
+            items.compactMap { i in
+                guard let e = i.episodes.first else { return nil }
+                let ids = i.SeriesId.flatMap { series[$0] } ?? MediaIDs(titles: [i.SeriesName ?? ""])
+                return ids.isKnownSeries ? Next(series: ids, episode: e, name: i.Name ?? "", played: i.UserData?.LastPlayedDate.flatMap(Self.date)) : nil
+            }
         }
+        return (convert(next), convert(started))
     }
 
     private func pages(_ path: String, _ params: [(String, String)]) async throws -> [Item] {
         var out: [Item] = [], ids = Set<String>(), start = 0
         for _ in 0..<500 {
             let page: Page = try decode(try await send(path, params + [("startIndex", String(start)), ("limit", String(Self.pageSize))]))
-            out += page.Items.filter { ids.insert($0.Id).inserted }
+            out += page.items.filter { ids.insert($0.Id).inserted }
             start += page.Items.count
             guard let total = page.TotalRecordCount, total > 0 || page.Items.isEmpty else { throw JellyfinError.notJellyfin }
             if start >= total { return out }

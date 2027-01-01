@@ -156,8 +156,8 @@ public actor TMDBClient {
     }
 
     /// Egy sorozat évadai és az utolsó leadott része.
-    public func series(_ number: Int) async throws -> TMDB.SeriesInfo {
-        let data = try await response("series|\(number)", hours: 12) { TMDB.series(number, key: $0) } store: { try JSONEncoder().encode(TMDB.parseSeries($0)) }
+    public func series(_ number: Int, fresh: Bool = false) async throws -> TMDB.SeriesInfo {
+        let data = try await response("sorozat|\(number)", hours: 12, fresh: fresh) { TMDB.series(number, key: $0) } store: { try JSONEncoder().encode(TMDB.parseSeries($0)) }
         return try JSONDecoder().decode(TMDB.SeriesInfo.self, from: data)
     }
 
