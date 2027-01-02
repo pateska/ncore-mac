@@ -4,7 +4,7 @@ Natív macOS alkalmazás az [ncore.pro](https://ncore.pro) torrentjeinek böngé
 
 Elsősorban filmes extrákkal van megbolondítva: magyar leírások, előzetesek, hasonló filmek, várható megjelenések, feliratok és azok gépi fordítása. 😄 A többi kategória is böngészhető benne, csak kevesebb extrával.
 
-> **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel, a SubDL-lel vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
+> **Nem hivatalos alkalmazás.** Nem az nCore készítette, és nem áll kapcsolatban az nCore-ral, annak üzemeltetőivel, a TMDB-vel, az IMDb-vel, a SubDL-lel, a Jellyfinnel, a Trakttal vagy a qBittorrenttel. Saját nCore-fiók kell hozzá. Az oldal szabályzatának és a hatályos jogszabályoknak, köztük a szerzői jognak a betartása a felhasználó felelőssége.
 
 ![Lista jelvényekkel és egy lenyitott torrenttel](docs/lista.png)
 
@@ -38,7 +38,8 @@ A képeken látható filmek, borítók, pontszámok és adatok kitaláltak.
 **Megnézettek**
 - Pipa jelzi a listában, a rácsban és a TMDB lapjain, amit már láttál. Kikapcsolható.
 - **Jellyfin:** az app beolvassa, mit néztél meg. Csak olvas, a Jellyfinben semmit nem módosít. A belépés gyors csatlakozással (Quick Connect) történik, jelszó csak akkor kell, ha a szerveren ez ki van kapcsolva.
-- **Trakt-előzmény:** a Trakt hivatalos exportja egyszer importálható, belépés nélkül.
+  Ha egy részt a megnézése után rögtön törölsz a Jellyfinből, az app már nem látja, ezért azt kézzel kell megjelölnöd.
+- **Trakt-előzmény:** a Trakt hivatalos exportja (zip fájl) egyszeri művelettel importálható, belépés nélkül. Az app nem kapcsolódik a Trakthoz, ezért az újabb megnézésekhez friss exportot kell importálni.
 - **Megnéztem:** filmet és részt kézzel is megjelölhetsz, ez csak az appban látszik.
 - **Folytatás:** a sorozataid következő része, a félbehagyott részek, és külön csoportban az, ami csak később folytatódik. Rákattintva megkeresi az adott rész és az évad kiadásait az nCore-on. Azokhoz a részekhez, amelyek még nincsenek a Jellyfinedben, TMDB-kulcs is kell.
 
